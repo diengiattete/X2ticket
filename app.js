@@ -15,7 +15,7 @@ const db = firebase.database();
 
 let globalDeviceData = null;
 let currentUser = null;
-let allowedGroupsList = ["*"]; 
+let allowedGroupsList = ["*"];
 let cachedRawLogs = [];
 let currentFilteredLogs = [];
 let currentLogLimit = 50;
@@ -37,6 +37,7 @@ async function updateMasterPublicIP() {
 
 auth.onAuthStateChanged((user) => {
   if (user) {
+    localStorage.setItem("fc_has_session", "1");
     currentUser = user;
     document.getElementById("loginScreen").style.display = "none";
     document.getElementById("dashboardScreen").style.display = "block";
@@ -46,7 +47,7 @@ auth.onAuthStateChanged((user) => {
     const btnUsersPerm = document.getElementById("btnUsersPerm");
 
     badgeEl.className = isAdmin ? "role-badge" : "role-badge readonly";
-    badgeEl.innerHTML = isAdmin 
+    badgeEl.innerHTML = isAdmin
       ? `<i class="fa-solid fa-user-shield"></i> ${user.email} (ADMIN)`
       : `<i class="fa-solid fa-eye"></i> ${user.email}`;
 
@@ -57,6 +58,7 @@ auth.onAuthStateChanged((user) => {
       listenToDatabase();
     });
   } else {
+    localStorage.removeItem("fc_has_session");
     currentUser = null;
     document.getElementById("loginScreen").style.display = "flex";
     document.getElementById("dashboardScreen").style.display = "none";
@@ -77,7 +79,7 @@ function fetchUserPermissions(email, callback) {
     if (permData && permData.allowed_groups) {
       allowedGroupsList = permData.allowed_groups;
     } else {
-      allowedGroupsList = []; 
+      allowedGroupsList = [];
     }
     if (callback) callback();
   }, (err) => {
@@ -103,7 +105,10 @@ function handleLogin(e) {
     });
 }
 
-function logout() { auth.signOut().then(() => location.reload()); }
+function logout() {
+  localStorage.removeItem("fc_has_session");
+  auth.signOut().then(() => location.reload());
+}
 
 function restartSpecificMaster(deviceId, deviceDisplayName) {
   if (!currentUser || currentUser.email.toLowerCase() !== ADMIN_EMAIL.toLowerCase()) return;
@@ -167,11 +172,11 @@ function listenToDatabase() {
     if (newData) {
       for (let id in newData) {
         let dev = newData[id];
-        
+
         if (dev.firmware === "1.0.0" || id.length < 5 || id.includes(":") || id.includes("§") || id.includes("ò")) {
           db.ref("devices/" + id).remove().catch(err => console.error(err));
           db.ref("logs/" + id).remove().catch(err => console.error(err));
-          continue; 
+          continue;
         }
 
         let currentLastSeen = dev.last_seen ? Number(dev.last_seen) : 0;
@@ -200,13 +205,6 @@ function formatWithoutYear(timestamp) {
   let day = String(dateObj.getDate()).padStart(2, '0');
   let month = String(dateObj.getMonth() + 1).padStart(2, '0');
   return `${day}/${month}, ${timeStr}`;
-}
-
-function formatMobileLastSeen(lastSeenMs, nowMs) {
-  if (!lastSeenMs || Number(lastSeenMs) <= 0) return "Chưa xác định";
-  const ts = Number(lastSeenMs);
-  const diffSec = Math.max(0, Math.floor((nowMs - ts) / 1000));
-  return `${formatWithoutYear(ts)} (${diffSec}s trước)`;
 }
 
 function isGroupAllowed(devGroup) {
@@ -268,10 +266,10 @@ function renderDevices() {
     groupsMap[devGroup].sort((a, b) => {
       let isGatewayA = a.id.toLowerCase().includes('gateway') || (a.dev.type && a.dev.type === 'gateway');
       let isGatewayB = b.id.toLowerCase().includes('gateway') || (b.dev.type && b.dev.type === 'gateway');
-      
+
       let nameA = a.dev.custom_name || (isGatewayA ? "Gateway Trung Tâm" : a.id);
       let nameB = b.dev.custom_name || (isGatewayB ? "Gateway Trung Tâm" : b.id);
-      
+
       return nameA.localeCompare(nameB, 'vi', { sensitivity: 'base' });
     });
 
@@ -295,7 +293,7 @@ function renderDevices() {
     groupsMap[devGroup].forEach(item => {
       let id = item.id;
       let dev = item.dev;
-      
+
       let isGateway = id.toLowerCase().includes('gateway') || (dev.type && dev.type === 'gateway');
       let topCodeHtml = "";
       let customName = dev.custom_name || (isGateway ? "Gateway Trung Tâm" : "Chưa đặt tên");
@@ -309,13 +307,13 @@ function renderDevices() {
 
       let macAddr = dev.mac || id;
       let fwVer = dev.firmware || "1.0.0";
-      
+
       let ipWan = dev.ip_wan || dev.ip || "--";
       let ipLocal = dev.ip_local || "--";
 
       let lastSeenTime = dev.last_seen ? Number(dev.last_seen) : 0;
       let timeDiffSec = Math.floor((now - lastSeenTime) / 1000);
-      let mobileLastSeenText = formatMobileLastSeen(lastSeenTime, now);
+      let mobileLastSeenText = formatWithoutYear(lastSeenTime);
 
       let isOnline = (dev.status === "ONLINE") && (timeDiffSec <= 60) && (lastSeenTime > 0);
 
@@ -336,7 +334,7 @@ function renderDevices() {
 
       let statusHTML = "";
       let statusMobileHTML = "";
-      
+
       if (isOnline) {
         statusHTML = `<span class="status-badge status-online"><i class="fa-solid fa-circle ${dotClass}" style="font-size:7px;"></i> ONLINE</span>`;
         statusMobileHTML = `<span class="status-online-dot"><i class="fa-solid fa-circle ${dotClass}" style="font-size:7px; color: var(--accent-green);"></i></span>`;
@@ -356,13 +354,13 @@ function renderDevices() {
         pulseMobileHTML = `<span style="color: var(--text-muted); font-size: 11px;">Điều phối trung tâm</span>`;
       } else {
         let pulseContainerClass = isRatioError ? "pulse-container-error" : "pulse-container-normal";
-        let ratioDisplay = isRatioError 
+        let ratioDisplay = isRatioError
           ? `<span style="color: var(--accent-red); font-weight: bold;">LỖI (${ratio}x)</span>`
           : `<b>${ratio}x</b>`;
 
         pulseColumnHTML = `
           <div class="${pulseContainerClass}">
-            IN: <span class="pulse-counter pulse-in">${inCnt}</span> | 
+            IN: <span class="pulse-counter pulse-in">${inCnt}</span> |
             OUT: <span class="pulse-counter pulse-out">${outCnt}</span>
           </div>
           <span class="info-sub">Tỷ lệ: ${ratioDisplay} | Độ rộng: ${pulseUs} µs</span>
@@ -390,7 +388,7 @@ function renderDevices() {
       let isMenuOpen = openMobileMenus[id] ? "active" : "";
       let cardBgStyle = openMobileMenus[id] ? "background: rgba(56, 189, 248, 0.08);" : "";
 
-      // Thêm dòng dữ liệu vào Bảng PC (8 cột, không còn cột tín hiệu)
+      // Thêm dòng dữ liệu vào Bảng PC (8 cột)
       pcTbody.innerHTML += `
         <tr>
           <td>${statusHTML}</td>
@@ -418,7 +416,7 @@ function renderDevices() {
         </tr>
       `;
 
-      // Thêm thẻ card vào danh sách Mobile (có bổ sung LastSeen)
+      // Thêm thẻ card vào danh sách Mobile (có LastSeen, không đếm số giây)
       mobileGroupHTML += `
         <div class="device-mobile-card" id="row-${id}" style="${cardBgStyle}">
           <div class="mobile-card-main" onclick="toggleMobileMenu('${id}')">
@@ -463,10 +461,10 @@ function renderDevices() {
 
 function toggleMobileMenu(deviceId) {
   if (window.innerWidth > 768) return;
-  
+
   const menuEl = document.getElementById("menu-" + deviceId);
   const rowEl = document.getElementById("row-" + deviceId);
-  
+
   if (menuEl) {
     menuEl.classList.toggle("active");
     const isOpen = menuEl.classList.contains("active");
@@ -484,11 +482,11 @@ function updateGroupDropdown(data) {
   const filterSelect = document.getElementById("groupFilter");
   const currentSelected = filterSelect.value;
   let groups = new Set();
-  for (let id in data) { 
+  for (let id in data) {
     if (id.toLowerCase().includes('8266') || (data[id].device_name && data[id].device_name.toLowerCase().includes('8266'))) continue;
     let devGroup = data[id].group || "Chưa Phân Nhóm";
     if (isGroupAllowed(devGroup)) {
-      groups.add(devGroup); 
+      groups.add(devGroup);
     }
   }
 
@@ -669,7 +667,7 @@ function displayLogItems() {
   logsToDisplay.forEach(item => {
     let dateObj = new Date(item.timestamp);
     let dateStr = dateObj.toLocaleString("vi-VN");
-    
+
     let inVal = item.hourly_in ?? item.input_count ?? item.in ?? 0;
     let outVal = item.hourly_out ?? item.output_count ?? item.out ?? 0;
     let ratioVal = item.ratio ?? 0;
