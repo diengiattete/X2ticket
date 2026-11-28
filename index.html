@@ -25,30 +25,6 @@
     body { background: radial-gradient(circle at 50% 0%, #1e293b 0%, var(--bg-body) 75%); color: var(--text-main); min-height: 100vh; padding: 16px 8px; }
     .container { max-width: 1380px; margin: 0 auto; display: none; }
 
-    .refresh-logo-splash {
-      position: fixed;
-      inset: 0;
-      background: radial-gradient(circle at center, #1e293b 0%, #050811 100%);
-      display: flex;
-      flex-direction: column;
-      align-items: center;
-      justify-content: center;
-      gap: 14px;
-      z-index: 2000;
-      opacity: 1;
-      transition: opacity 0.35s ease;
-    }
-    .refresh-logo-splash.hide {
-      opacity: 0;
-      pointer-events: none;
-    }
-    .refresh-logo-splash img {
-      max-width: 220px;
-      width: 65vw;
-      height: auto;
-      object-fit: contain;
-    }
-
     .login-overlay, .modal-overlay { position: fixed; top: 0; left: 0; width: 100%; height: 100%; display: flex; justify-content: center; align-items: center; z-index: 999; padding: 16px; }
     .login-overlay { background: radial-gradient(circle at center, #1e293b 0%, #050811 100%); }
     .modal-overlay { background: rgba(5, 8, 17, 0.8); backdrop-filter: blur(8px); display: none; z-index: 1000; }
@@ -262,11 +238,6 @@
 </head>
 <body>
 
-<!-- SPLASH LOGO TIMEZONE KHI REFRESH -->
-<div class="refresh-logo-splash" id="refreshLogoSplash">
-  <img src="timezone.png" alt="Timezone Logo" onerror="this.onerror=null;this.src='Time-Zone.png';">
-</div>
-
 <!-- MÀN HÌNH ĐĂNG NHẬP -->
 <div class="login-overlay" id="loginScreen">
   <div class="login-box">
@@ -291,18 +262,6 @@
   if (localStorage.getItem("fc_has_session") === "1") {
     document.getElementById("loginScreen").style.display = "none";
   }
-  (function () {
-    const splash = document.getElementById("refreshLogoSplash");
-    if (!splash) return;
-    window.addEventListener("DOMContentLoaded", function () {
-      setTimeout(function () {
-        splash.classList.add("hide");
-        setTimeout(function () {
-          splash.style.display = "none";
-        }, 400);
-      }, 650);
-    });
-  })();
 </script>
 
 <!-- MÀN HÌNH QUẢN LÝ (DASHBOARD) -->
