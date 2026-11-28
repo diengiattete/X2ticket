@@ -202,57 +202,16 @@ function formatWithoutYear(timestamp) {
   return `${day}/${month}, ${timeStr}`;
 }
 
+function formatMobileLastSeen(lastSeenMs, nowMs) {
+  if (!lastSeenMs || Number(lastSeenMs) <= 0) return "Chưa xác định";
+  const ts = Number(lastSeenMs);
+  const diffSec = Math.max(0, Math.floor((nowMs - ts) / 1000));
+  return `${formatWithoutYear(ts)} (${diffSec}s trước)`;
+}
+
 function isGroupAllowed(devGroup) {
   if (allowedGroupsList.includes("*")) return true;
   return allowedGroupsList.includes(devGroup);
-}
-
-function getSignalBarsHTML(rssi) {
-  if (rssi === "--" || rssi === undefined || rssi === null) {
-    return `<span title="Không có sóng" style="color: var(--text-muted); display: inline-flex; align-items: center;"><i class="fa-solid fa-wifi-slash" style="font-size: 16px;"></i></span>`;
-  }
-  
-  let val = Number(rssi);
-  let activeLevel = 0; 
-  let textLabel = "";
-
-  if (val >= -60) {
-    activeLevel = 4;
-    textLabel = "Rất tốt (" + val + " dBm)";
-  } else if (val >= -70) {
-    activeLevel = 3;
-    textLabel = "Tốt (" + val + " dBm)";
-  } else if (val >= -85) {
-    activeLevel = 2;
-    textLabel = "Trung bình (" + val + " dBm)";
-  } else if (val >= -100) {
-    activeLevel = 1;
-    textLabel = "Yếu (" + val + " dBm)";
-  } else {
-    activeLevel = 0;
-    textLabel = "Mất sóng (" + val + " dBm)";
-  }
-
-  const activeColor = "#a3e635"; 
-  const inactiveColor = "#334155"; 
-
-  let c0 = activeLevel >= 1 ? activeColor : inactiveColor; 
-  let c1 = activeLevel >= 2 ? activeColor : inactiveColor; 
-  let c2 = activeLevel >= 3 ? activeColor : inactiveColor; 
-  let c3 = activeLevel >= 4 ? activeColor : inactiveColor; 
-
-  let svgIcon = `
-    <svg width="22" height="18" viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg" style="vertical-align: middle;">
-      <path d="M2 7.5C7.5 2.5 16.5 2.5 22 7.5" stroke="${c3}" stroke-width="2.5" stroke-linecap="round"/>
-      <path d="M5.5 11C9 7.8 15 7.8 18.5 11" stroke="${c2}" stroke-width="2.5" stroke-linecap="round"/>
-      <path d="M9 14.5C10.8 13 13.2 13 15 14.5" stroke="${c1}" stroke-width="2.5" stroke-linecap="round"/>
-      <circle cx="12" cy="18.5" r="1.8" fill="${c0}"/>
-    </svg>
-  `;
-
-  return `<span title="${textLabel}" style="display: inline-flex; align-items: center; justify-content: center; cursor: help;">
-    ${svgIcon}
-  </span>`;
 }
 
 function renderDevices() {
@@ -265,8 +224,8 @@ function renderDevices() {
   mobileContainer.innerHTML = "";
 
   if (!globalDeviceData) {
-    pcTbody.innerHTML = `<tr><td colspan="9" style="text-align:center; color: var(--text-muted); padding:30px;">Chưa có thiết bị nào trong cơ sở dữ liệu.</td></tr>`;
-    mobileContainer.innerHTML = `<div style="text-align:center; color: var(--text-muted); padding:30px;">Chưa có thiết bị nào trong cơ sở dữ liệu.</div>`;
+    pcTbody.innerHTML = `<tr><td colspan="8" style="text-align:center; color: var(--text-muted); padding:30px;">Chưa có thiết bị nào trong cơ sở dữ liệu.</td></tr>`;
+    mobileContainer.innerHTML = `<div style="text-align:center; color: var(--text-muted); padding: 30px;">Chưa có thiết bị nào trong cơ sở dữ liệu.</div>`;
     return;
   }
 
@@ -294,8 +253,8 @@ function renderDevices() {
   }
 
   if (totalCount === 0) {
-    pcTbody.innerHTML = `<tr><td colspan="9" style="text-align:center; color: var(--text-muted); padding:30px;">Không tìm thấy thiết bị phù hợp.</td></tr>`;
-    mobileContainer.innerHTML = `<div style="text-align:center; color: var(--text-muted); padding:30px;">Không tìm thấy thiết bị phù hợp.</div>`;
+    pcTbody.innerHTML = `<tr><td colspan="8" style="text-align:center; color: var(--text-muted); padding:30px;">Không tìm thấy thiết bị phù hợp.</td></tr>`;
+    mobileContainer.innerHTML = `<div style="text-align:center; color: var(--text-muted); padding: 30px;">Không tìm thấy thiết bị phù hợp.</div>`;
     return;
   }
 
@@ -316,10 +275,10 @@ function renderDevices() {
       return nameA.localeCompare(nameB, 'vi', { sensitivity: 'base' });
     });
 
-    // 1. Render Tiêu đề nhóm cho PC (Bảng)
+    // 1. Render Tiêu đề nhóm cho PC (8 cột)
     pcTbody.innerHTML += `
       <tr style="background: rgba(56, 189, 248, 0.08); border-top: 2px solid var(--accent-blue);">
-        <td colspan="9" style="font-weight: 700; color: var(--accent-blue); padding: 8px 12px; font-size: 14px;">
+        <td colspan="8" style="font-weight: 700; color: var(--accent-blue); padding: 8px 12px; font-size: 14px;">
           <i class="fa-solid fa-layer-group" style="margin-right: 6px;"></i> NHÓM: ${devGroup} <span style="font-weight: 400; color: var(--text-muted); font-size: 12px;">(${groupsMap[devGroup].length} thiết bị)</span>
         </td>
       </tr>
@@ -356,6 +315,7 @@ function renderDevices() {
 
       let lastSeenTime = dev.last_seen ? Number(dev.last_seen) : 0;
       let timeDiffSec = Math.floor((now - lastSeenTime) / 1000);
+      let mobileLastSeenText = formatMobileLastSeen(lastSeenTime, now);
 
       let isOnline = (dev.status === "ONLINE") && (timeDiffSec <= 60) && (lastSeenTime > 0);
 
@@ -363,8 +323,6 @@ function renderDevices() {
       let outCnt = dev.output_count ?? 0;
       let ratio = dev.ratio !== undefined ? parseFloat(dev.ratio) : 0.0;
       let pulseUs = dev.pulse_width_us ?? "--";
-      
-      let signalDisplayHTML = getSignalBarsHTML(dev.wifi_signal);
 
       let tempVal = dev.temperature ?? dev.temp;
       let tempDisplay = tempVal !== undefined ? `${parseFloat(tempVal).toFixed(1)} °C` : "--";
@@ -432,7 +390,7 @@ function renderDevices() {
       let isMenuOpen = openMobileMenus[id] ? "active" : "";
       let cardBgStyle = openMobileMenus[id] ? "background: rgba(56, 189, 248, 0.08);" : "";
 
-      // Thêm dòng dữ liệu vào Bảng PC
+      // Thêm dòng dữ liệu vào Bảng PC (8 cột, không còn cột tín hiệu)
       pcTbody.innerHTML += `
         <tr>
           <td>${statusHTML}</td>
@@ -450,7 +408,6 @@ function renderDevices() {
               <div class="env-item"><i class="fa-solid fa-bolt" style="color: var(--accent-yellow);"></i> <b>${voltDisplay}</b></div>
             </div>
           </td>
-          <td style="text-align: center;">${signalDisplayHTML}</td>
           <td>
             <span class="badge-mac">${macAddr}</span>
             <span class="info-sub"><i class="fa-solid fa-globe"></i> WAN: ${ipWan}</span>
@@ -461,7 +418,7 @@ function renderDevices() {
         </tr>
       `;
 
-      // Thêm thẻ card vào danh sách Mobile
+      // Thêm thẻ card vào danh sách Mobile (có bổ sung LastSeen)
       mobileGroupHTML += `
         <div class="device-mobile-card" id="row-${id}" style="${cardBgStyle}">
           <div class="mobile-card-main" onclick="toggleMobileMenu('${id}')">
@@ -481,7 +438,7 @@ function renderDevices() {
               <span><b>Điện áp:</b> <span style="color: var(--accent-yellow);"><i class="fa-solid fa-bolt"></i> ${voltDisplay}</span></span>
             </div>
             <div class="mobile-extra-info">
-              <span><b>Wi-Fi:</b> ${signalDisplayHTML}</span>
+              <span class="mobile-lastseen"><i class="fa-regular fa-clock"></i> LastSeen: ${mobileLastSeenText}</span>
               <span><b>Tỷ lệ:</b> ${isGateway ? '--' : ratio + 'x'}</span>
             </div>
             <div class="mobile-extra-info" style="font-family: monospace;">
