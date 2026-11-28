@@ -73,7 +73,7 @@
     .table-container { overflow-x: auto; border-radius: 8px; width: 100%; }
     
     /* GIAO DIỆN PC MẶC ĐỊNH */
-    table { width: 100%; border-collapse: separate; border-spacing: 0; text-align: left; min-width: 980px; }
+    table { width: 100%; border-collapse: separate; border-spacing: 0; text-align: left; min-width: 900px; }
     th, td { padding: 10px 12px; border-bottom: 1px solid var(--border-color); font-size: 13px; vertical-align: middle; }
     th { background: rgba(15, 23, 42, 0.7); font-size: 11px; font-weight: 600; color: var(--text-muted); }
 
@@ -229,8 +229,15 @@
         display: flex;
         justify-content: space-between;
         align-items: center;
+        gap: 8px;
+        flex-wrap: wrap;
         font-size: 11px;
         color: var(--text-muted);
+      }
+      .mobile-lastseen {
+        font-family: monospace;
+        font-size: 11px;
+        color: var(--accent-yellow);
       }
     }
   </style>
@@ -282,7 +289,7 @@
       </div>
     </div>
 
-    <!-- KHUNG HIỂN THỊ TRÊN PC (DẠNG BẢNG) -->
+    <!-- KHUNG HIỂN THỊ TRÊN PC (DẠNG BẢNG - ĐÃ BỎ CỘT TÍN HIỆU) -->
     <div class="table-container pc-view-container">
       <table>
         <thead>
@@ -292,19 +299,18 @@
             <th>Nhóm</th>
             <th>Thông Số Xung (IN / OUT / Ratio)</th>
             <th>Nhiệt Độ / Điện Áp</th>
-            <th>Tín Hiệu</th>
             <th>Địa Chỉ MAC / IP</th>
             <th>FW</th>
             <th style="text-align: right;">Thao Tác</th>
           </tr>
         </thead>
         <tbody id="pc-table-body">
-          <tr><td colspan="9" style="text-align:center; color: var(--text-muted); padding: 30px;">Đang lấy dữ liệu từ Firebase...</td></tr>
+          <tr><td colspan="8" style="text-align:center; color: var(--text-muted); padding: 30px;">Đang lấy dữ liệu từ Firebase...</td></tr>
         </tbody>
       </table>
     </div>
 
-    <!-- KHUNG HIỂN THỊ TRÊN MOBILE (DẠNG THẺ CARD) -->
+    <!-- KHUNG HIỂN THỊ TRÊN MOBILE (DẠNG THẺ CARD - CÓ BỔ SUNG LASTSEEN) -->
     <div class="mobile-view-container" id="mobile-cards-container">
       <div style="text-align:center; color: var(--text-muted); padding: 30px;">Đang lấy dữ liệu từ Firebase...</div>
     </div>
