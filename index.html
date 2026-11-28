@@ -72,15 +72,16 @@
 
     .table-container { overflow-x: auto; border-radius: 8px; width: 100%; }
     
-    /* GIAO DIỆN PC MẶC ĐỊNH */
-    table { width: 100%; border-collapse: separate; border-spacing: 0; text-align: left; min-width: 900px; }
-    th, td { padding: 10px 12px; border-bottom: 1px solid var(--border-color); font-size: 13px; vertical-align: middle; }
-    th { background: rgba(15, 23, 42, 0.7); font-size: 11px; font-weight: 600; color: var(--text-muted); }
+    /* GIAO DIỆN PC MẶC ĐỊNH - CÂN CHỈNH FULL WIDTH & 8 CỘT */
+    table { width: 100%; border-collapse: collapse; text-align: left; min-width: 920px; }
+    th, td { padding: 11px 14px; border-bottom: 1px solid var(--border-color); font-size: 13px; vertical-align: middle; }
+    th { background: rgba(15, 23, 42, 0.85); font-size: 11px; font-weight: 600; color: var(--text-muted); white-space: nowrap; }
+    tbody tr:hover { background: rgba(255, 255, 255, 0.02); }
 
-    .badge-mac, .badge-fw, .badge-group { padding: 3px 6px; border-radius: 4px; font-size: 11px; }
+    .badge-mac, .badge-fw, .badge-group { padding: 3px 6px; border-radius: 4px; font-size: 11px; display: inline-block; }
     .badge-mac { font-family: monospace; background: rgba(15, 23, 42, 0.8); color: var(--accent-blue); }
     .badge-fw { background: rgba(52, 211, 153, 0.1); color: var(--accent-green); font-weight: 600; }
-    .badge-group { background: rgba(56, 189, 248, 0.1); color: var(--accent-blue); border-radius: 12px; padding: 3px 8px; }
+    .badge-group { background: rgba(56, 189, 248, 0.1); color: var(--accent-blue); border-radius: 12px; padding: 3px 8px; white-space: nowrap; }
     
     @keyframes blinkGreenDot {
       0% { opacity: 1; transform: scale(1); filter: drop-shadow(0 0 2px #34d399); }
@@ -89,26 +90,26 @@
     }
     .dot-blinking { animation: blinkGreenDot 0.6s infinite ease-in-out !important; color: #34d399 !important; display: inline-block; }
 
-    .status-badge { display: inline-flex; align-items: center; gap: 5px; padding: 3px 8px; border-radius: 12px; font-size: 11px; font-weight: 600; }
+    .status-badge { display: inline-flex; align-items: center; gap: 5px; padding: 4px 8px; border-radius: 12px; font-size: 11px; font-weight: 600; white-space: nowrap; }
     .status-online { background: rgba(52, 211, 153, 0.15); color: var(--accent-green); border: 1px solid rgba(52, 211, 153, 0.3); }
     .status-offline { background: rgba(248, 113, 113, 0.15); color: var(--accent-red); border: 1px solid rgba(248, 113, 113, 0.3); }
     
-    .pulse-container-normal { background: rgba(15, 23, 42, 0.5); padding: 4px 8px; border-radius: 6px; border: 1px solid var(--border-color); }
-    .pulse-container-error { background: rgba(248, 113, 113, 0.2); padding: 4px 8px; border-radius: 6px; border: 1px solid var(--accent-red); color: var(--accent-red); font-weight: bold; }
+    .pulse-container-normal { background: rgba(15, 23, 42, 0.55); padding: 5px 9px; border-radius: 6px; border: 1px solid var(--border-color); display: inline-block; }
+    .pulse-container-error { background: rgba(248, 113, 113, 0.2); padding: 5px 9px; border-radius: 6px; border: 1px solid var(--accent-red); color: var(--accent-red); font-weight: bold; display: inline-block; }
     .pulse-counter { font-weight: 700; font-family: monospace; }
     .pulse-in { color: #60a5fa; }
     .pulse-out { color: #f43f5e; }
     
-    .env-box { display: flex; flex-direction: column; gap: 2px; font-family: monospace; font-size: 12px; }
+    .env-box { display: flex; flex-direction: column; gap: 3px; font-family: monospace; font-size: 12px; white-space: nowrap; }
     .env-item { display: flex; align-items: center; gap: 6px; }
     
-    .info-sub { font-size: 11px; color: var(--text-muted); display: block; margin-top: 2px; }
+    .info-sub { font-size: 11px; color: var(--text-muted); display: block; margin-top: 3px; }
     .device-name-container { display: flex; flex-direction: column; gap: 2px; }
     .device-esp-id { font-size: 11px; font-family: monospace; color: var(--accent-blue); font-weight: 600; }
     .device-custom-name { font-size: 14px; font-weight: 700; color: var(--text-main); display: flex; align-items: center; gap: 6px; }
 
-    .action-group { display: flex; gap: 6px; justify-content: flex-end; flex-wrap: wrap; }
-    .btn-log, .btn-edit, .btn-delete, .btn-restart { border-radius: 6px; padding: 6px 10px; cursor: pointer; font-size: 11px; display: inline-flex; align-items: center; gap: 4px; border: 1px solid transparent; }
+    .action-group { display: flex; gap: 6px; justify-content: flex-end; flex-wrap: nowrap; }
+    .btn-log, .btn-edit, .btn-delete, .btn-restart { border-radius: 6px; padding: 6px 10px; cursor: pointer; font-size: 11px; display: inline-flex; align-items: center; gap: 4px; border: 1px solid transparent; white-space: nowrap; }
     .btn-log { background: rgba(56, 189, 248, 0.1); color: var(--accent-blue); border-color: rgba(56, 189, 248, 0.3); }
     .btn-edit { background: rgba(251, 191, 36, 0.1); color: var(--accent-yellow); border-color: rgba(251, 191, 36, 0.25); }
     .btn-delete { background: rgba(248, 113, 113, 0.1); color: var(--accent-red); border-color: rgba(248, 113, 113, 0.25); }
@@ -128,7 +129,6 @@
     .user-perm-table { width: 100%; border-collapse: collapse; margin-top: 10px; min-width: auto; }
     .user-perm-table th, .user-perm-table td { padding: 8px 10px; font-size: 12px; border-bottom: 1px solid var(--border-color); }
 
-    /* Định nghĩa hiển thị Mặc định (PC) và Mobile */
     .pc-view-container { display: block !important; }
     .mobile-view-container { display: none !important; }
 
@@ -137,9 +137,6 @@
       .navbar, .card-header { flex-direction: row; justify-content: space-between; align-items: center; }
     }
 
-    /* ====================================================
-       GIAO DIỆN MOBILE RIÊNG BIỆT (<= 768px)
-       ==================================================== */
     @media screen and (max-width: 768px) {
       body { padding: 8px 4px !important; }
       .container { padding: 0 !important; width: 100% !important; }
@@ -155,13 +152,10 @@
       }
       .app-version-badge { padding: 2px 6px !important; font-size: 10px !important; }
 
-      /* Ẩn hoàn toàn bảng PC, bật hiển thị khối mobile */
       .pc-view-container { display: none !important; }
       .mobile-view-container { display: block !important; }
 
-      .mobile-group-section {
-        margin-bottom: 12px;
-      }
+      .mobile-group-section { margin-bottom: 12px; }
 
       .mobile-group-header-card {
         display: flex;
@@ -229,7 +223,7 @@
         display: flex;
         justify-content: space-between;
         align-items: center;
-        gap: 8px;
+        gap: 6px;
         flex-wrap: wrap;
         font-size: 11px;
         color: var(--text-muted);
@@ -289,7 +283,7 @@
       </div>
     </div>
 
-    <!-- KHUNG HIỂN THỊ TRÊN PC (DẠNG BẢNG - ĐÃ BỎ CỘT TÍN HIỆU) -->
+    <!-- KHUNG HIỂN THỊ TRÊN PC (8 CỘT, ĐÃ BỎ CỘT TÍN HIỆU) -->
     <div class="table-container pc-view-container">
       <table>
         <thead>
@@ -310,7 +304,7 @@
       </table>
     </div>
 
-    <!-- KHUNG HIỂN THỊ TRÊN MOBILE (DẠNG THẺ CARD - CÓ BỔ SUNG LASTSEEN) -->
+    <!-- KHUNG HIỂN THỊ TRÊN MOBILE (DẠNG THẺ CARD) -->
     <div class="mobile-view-container" id="mobile-cards-container">
       <div style="text-align:center; color: var(--text-muted); padding: 30px;">Đang lấy dữ liệu từ Firebase...</div>
     </div>
@@ -417,12 +411,9 @@
   </div>
 </div>
 
-<!-- FIREBASE SDKs -->
 <script src="https://www.gstatic.com/firebasejs/8.10.1/firebase-app.js"></script>
 <script src="https://www.gstatic.com/firebasejs/8.10.1/firebase-auth.js"></script>
 <script src="https://www.gstatic.com/firebasejs/8.10.1/firebase-database.js"></script>
-
-<!-- FILE SCRIPT CHÍNH -->
 <script src="app.js"></script>
 
 </body>
