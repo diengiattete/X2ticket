@@ -1,3 +1,4 @@
+
 const ADMIN_EMAIL = "trung@fun.io";
 const firebaseConfig = {
   apiKey: "AIzaSyDroRCHXWV_cspD1tbWgvTpr7yF-uqWWPM",
@@ -273,7 +274,6 @@ function renderDevices() {
       return nameA.localeCompare(nameB, 'vi', { sensitivity: 'base' });
     });
 
-    // 1. Render Tiêu đề nhóm cho PC (8 cột)
     pcTbody.innerHTML += `
       <tr style="background: rgba(56, 189, 248, 0.08); border-top: 2px solid var(--accent-blue);">
         <td colspan="8" style="font-weight: 700; color: var(--accent-blue); padding: 8px 12px; font-size: 14px;">
@@ -282,7 +282,6 @@ function renderDevices() {
       </tr>
     `;
 
-    // 2. Render Tiêu đề nhóm cho Mobile (Thẻ Card)
     let mobileGroupHTML = `
       <div class="mobile-group-section">
         <div class="mobile-group-header-card">
@@ -388,7 +387,6 @@ function renderDevices() {
       let isMenuOpen = openMobileMenus[id] ? "active" : "";
       let cardBgStyle = openMobileMenus[id] ? "background: rgba(56, 189, 248, 0.08);" : "";
 
-      // Thêm dòng dữ liệu vào Bảng PC (8 cột)
       pcTbody.innerHTML += `
         <tr>
           <td>${statusHTML}</td>
@@ -416,7 +414,6 @@ function renderDevices() {
         </tr>
       `;
 
-      // Thêm thẻ card vào danh sách Mobile (có LastSeen, không đếm số giây)
       mobileGroupHTML += `
         <div class="device-mobile-card" id="row-${id}" style="${cardBgStyle}">
           <div class="mobile-card-main" onclick="toggleMobileMenu('${id}')">
