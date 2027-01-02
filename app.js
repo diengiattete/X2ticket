@@ -28,6 +28,8 @@ let latestNodeFirmwareVer = null;
 let wanToGroupsMap = {};
 let groupDeviceCounts = {};
 let totalGroupedDevicesCount = 0;
+let cachedUserPermissions = null;
+let lastPermRenderSignature = "";
 
 let openMobileMenus = {};
 let collapsedGroups = {};
@@ -549,7 +551,7 @@ function listenToDatabase() {
     renderDevices();
     renderUnassignedSectionInModal();
     if (document.getElementById("usersModal").style.display === "flex") {
-      loadUserPermissionsList();
+      renderUserPermissionsTable(cachedUserPermissions, false);
     }
   }, (error) => showToast("Lỗi truy cập dữ liệu: " + error.message, "error"));
 
@@ -968,37 +970,65 @@ function openUsersModal() {
   renderCommandHistory();
 }
 
-function loadUserPermissionsList() {
+function renderUserPermissionsTable(data, forceRender = false) {
   const tbody = document.getElementById("userPermTableBody");
   if (!tbody) return;
-  tbody.innerHTML = `<tr><td colspan="3" style="text-align:center; color:var(--text-muted);">Đang tải danh sách...</td></tr>`;
+
+  if (!data) {
+    const emptySig = "__EMPTY__";
+    if (!forceRender && lastPermRenderSignature === emptySig) return;
+    lastPermRenderSignature = emptySig;
+    tbody.innerHTML = `<tr><td colspan="3" style="text-align:center; color:var(--text-muted);">Chưa có phân quyền nào.</td></tr>`;
+    return;
+  }
+
+  const relevantCounts = {};
+  for (let emailKey in data) {
+    const arr = (data[emailKey] && data[emailKey].allowed_groups) || [];
+    arr.forEach(g => {
+      const gTrim = String(g).trim();
+      relevantCounts[gTrim] = gTrim === "*" ? totalGroupedDevicesCount : (groupDeviceCounts[gTrim] || 0);
+    });
+  }
+
+  const signature = JSON.stringify({ perms: data, counts: relevantCounts });
+  if (!forceRender && lastPermRenderSignature === signature) return;
+  lastPermRenderSignature = signature;
+
+  let html = "";
+  for (let emailKey in data) {
+    let originalEmail = decodeEmail(emailKey);
+    let groupsArr = data[emailKey].allowed_groups || [];
+    let groupsBadgesHtml = groupsArr.map(g => {
+      const gTrim = String(g).trim();
+      const cnt = relevantCounts[gTrim] ?? 0;
+      return `<span class="badge-group">${gTrim}<span class="badge-group-count">(${cnt})</span></span>`;
+    }).join("");
+
+    html += `<tr>
+      <td><b>${originalEmail}</b></td>
+      <td>${groupsBadgesHtml}</td>
+      <td style="text-align:right;">
+        <button class="btn-delete" style="padding:2px 6px;" onclick="deleteUserPermission('${emailKey}', '${originalEmail}')"><i class="fa-solid fa-trash"></i></button>
+      </td>
+    </tr>`;
+  }
+  tbody.innerHTML = html;
+}
+
+function loadUserPermissionsList(forceRender = false) {
+  const tbody = document.getElementById("userPermTableBody");
+  if (!tbody) return;
+
+  if (!cachedUserPermissions) {
+    tbody.innerHTML = `<tr><td colspan="3" style="text-align:center; color:var(--text-muted);">Đang tải danh sách...</td></tr>`;
+  } else {
+    renderUserPermissionsTable(cachedUserPermissions, forceRender);
+  }
 
   db.ref("users_permission").once("value", (snapshot) => {
-    const data = snapshot.val();
-    if (!data) {
-      tbody.innerHTML = `<tr><td colspan="3" style="text-align:center; color:var(--text-muted);">Chưa có phân quyền nào.</td></tr>`;
-      return;
-    }
-
-    let html = "";
-    for (let emailKey in data) {
-      let originalEmail = decodeEmail(emailKey);
-      let groupsArr = data[emailKey].allowed_groups || [];
-      let groupsBadgesHtml = groupsArr.map(g => {
-        const gTrim = String(g).trim();
-        const cnt = gTrim === "*" ? totalGroupedDevicesCount : (groupDeviceCounts[gTrim] || 0);
-        return `<span class="badge-group">${gTrim}<span class="badge-group-count">(${cnt})</span></span>`;
-      }).join("");
-
-      html += `<tr>
-        <td><b>${originalEmail}</b></td>
-        <td>${groupsBadgesHtml}</td>
-        <td style="text-align:right;">
-          <button class="btn-delete" style="padding:2px 6px;" onclick="deleteUserPermission('${emailKey}', '${originalEmail}')"><i class="fa-solid fa-trash"></i></button>
-        </td>
-      </tr>`;
-    }
-    tbody.innerHTML = html;
+    cachedUserPermissions = snapshot.val();
+    renderUserPermissionsTable(cachedUserPermissions, forceRender);
   });
 }
 
@@ -1063,7 +1093,7 @@ async function saveUserAndPermissions() {
     document.getElementById("permUserEmail").value = "";
     document.getElementById("permUserPassword").value = "";
     document.getElementById("permGroups").value = "";
-    loadUserPermissionsList();
+    loadUserPermissionsList(true);
 
   } catch (err) {
     showToast("Lỗi: " + err.message, "error");
@@ -1079,7 +1109,7 @@ function deleteUserPermission(emailKey, email) {
     db.ref("users_permission/" + emailKey).remove()
       .then(() => {
         showToast(`Đã xóa phân quyền của ${email}`, "success");
-        loadUserPermissionsList();
+        loadUserPermissionsList(true);
       })
       .catch(err => showToast("Lỗi khi xóa: " + err.message, "error"));
   }
