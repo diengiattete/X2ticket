@@ -20,9 +20,38 @@ let cachedRawLogs = [];
 let currentFilteredLogs = [];
 let currentLogLimit = 50;
 let lastSeenTracker = {};
+let deviceOnlineState = {};
+let latestFirmwareVer = null;
 
 let openMobileMenus = {};
 let collapsedGroups = {};
+let statusFilterMode = "ALL";
+let allGroupsCollapsed = false;
+
+function showToast(message, type = "info") {
+  const container = document.getElementById("toastContainer");
+  if (!container) return;
+  const toast = document.createElement("div");
+  toast.className = `toast-msg ${type}`;
+  toast.innerText = message;
+  container.appendChild(toast);
+  setTimeout(() => {
+    toast.remove();
+  }, 3000);
+}
+
+function compareSemver(a, b) {
+  const pa = String(a || "0.0.0").split(".").map(n => parseInt(n, 10) || 0);
+  const pb = String(b || "0.0.0").split(".").map(n => parseInt(n, 10) || 0);
+  const len = Math.max(pa.length, pb.length);
+  for (let i = 0; i < len; i++) {
+    const va = pa[i] || 0;
+    const vb = pb[i] || 0;
+    if (va > vb) return 1;
+    if (va < vb) return -1;
+  }
+  return 0;
+}
 
 function encodeEmail(email) {
   return email.replace(/\./g, '_dot_').replace(/@/g, '_at_');
@@ -100,7 +129,7 @@ function handleLogin(e) {
 
   auth.signInWithEmailAndPassword(email, password)
     .catch((error) => {
-      alert("Lỗi đăng nhập: " + error.message);
+      showToast("Lỗi đăng nhập: " + error.message, "error");
       btnLogin.innerText = "ĐĂNG NHẬP";
       btnLogin.disabled = false;
     });
@@ -111,8 +140,44 @@ function logout() {
   auth.signOut().then(() => location.reload());
 }
 
+function setStatusFilter(mode) {
+  statusFilterMode = mode;
+  document.querySelectorAll(".kpi-card").forEach(el => el.classList.remove("active-filter"));
+  const mapId = {
+    ALL: "kpiAll",
+    ONLINE: "kpiOnline",
+    OFFLINE: "kpiOffline",
+    ERROR: "kpiError"
+  };
+  const activeEl = document.getElementById(mapId[mode]);
+  if (activeEl) activeEl.classList.add("active-filter");
+  renderDevices();
+}
+
 function toggleGroupCollapse(groupKey) {
   collapsedGroups[groupKey] = !collapsedGroups[groupKey];
+  renderDevices();
+}
+
+function toggleAllGroups() {
+  if (!globalDeviceData) return;
+  allGroupsCollapsed = !allGroupsCollapsed;
+  const groups = new Set();
+  for (let id in globalDeviceData) {
+    let dev = globalDeviceData[id];
+    if (id.toLowerCase().includes('8266') || (dev.device_name && dev.device_name.toLowerCase().includes('8266'))) continue;
+    let devGroup = dev.group || "Chưa Phân Nhóm";
+    if (isGroupAllowed(devGroup)) groups.add(devGroup);
+  }
+  groups.forEach(g => {
+    collapsedGroups[g] = allGroupsCollapsed;
+  });
+  const btn = document.getElementById("btnToggleAllGroups");
+  if (btn) {
+    btn.innerHTML = allGroupsCollapsed
+      ? `<i class="fa-solid fa-up-right-and-down-left-from-center"></i> Mở tất cả`
+      : `<i class="fa-solid fa-down-left-and-up-right-to-center"></i> Thu gọn tất cả`;
+  }
   renderDevices();
 }
 
@@ -172,10 +237,52 @@ function sendMasterCommand(deviceId, commandVal) {
     command: commandVal,
     command_time: firebase.database.ServerValue.TIMESTAMP
   }).then(() => {
-    alert(`Đã gửi lệnh "${commandVal}" thành công tới ${deviceId}!`);
+    showToast(`Đã gửi lệnh "${commandVal}" tới ${deviceId}`, "success");
   }).catch(err => {
-    alert("Lỗi khi gửi lệnh: " + err.message);
+    showToast("Lỗi khi gửi lệnh: " + err.message, "error");
   });
+}
+
+function computeLatestFirmware(data) {
+  let maxFw = null;
+  if (!data) return null;
+  for (let id in data) {
+    let dev = data[id];
+    if (!dev || !dev.firmware || dev.firmware === "1.0.0") continue;
+    if (!maxFw || compareSemver(dev.firmware, maxFw) > 0) {
+      maxFw = dev.firmware;
+    }
+  }
+  return maxFw;
+}
+
+function tickLiveStatuses() {
+  if (!globalDeviceData) return;
+  const now = Date.now();
+  let stateChanged = false;
+
+  for (let id in globalDeviceData) {
+    let dev = globalDeviceData[id];
+    if (!dev || id.toLowerCase().includes('8266')) continue;
+    let lastSeenTime = dev.last_seen ? Number(dev.last_seen) : 0;
+    let timeDiffSec = Math.floor((now - lastSeenTime) / 1000);
+    let isOnline = (dev.status === "ONLINE") && (timeDiffSec <= 60) && (lastSeenTime > 0);
+    let isBlinking = lastSeenTracker[id] && (now < lastSeenTracker[id].blinkUntil);
+
+    if (deviceOnlineState[id] !== isOnline) {
+      deviceOnlineState[id] = isOnline;
+      stateChanged = true;
+    }
+
+    document.querySelectorAll(`.live-dot-${CSS.escape(id)}`).forEach(dot => {
+      if (isBlinking) dot.classList.add("dot-blinking");
+      else dot.classList.remove("dot-blinking");
+    });
+  }
+
+  if (stateChanged) {
+    renderDevices();
+  }
 }
 
 function listenToDatabase() {
@@ -205,11 +312,14 @@ function listenToDatabase() {
     }
 
     globalDeviceData = newData;
+    latestFirmwareVer = computeLatestFirmware(globalDeviceData);
     if (globalDeviceData) updateGroupDropdown(globalDeviceData);
     renderDevices();
-  }, (error) => alert("Lỗi truy cập dữ liệu: " + error.message));
+  }, (error) => showToast("Lỗi truy cập dữ liệu: " + error.message, "error"));
 
-  setInterval(() => { if (globalDeviceData) renderDevices(); }, 1000);
+  if (!window.__fcTickTimer) {
+    window.__fcTickTimer = setInterval(tickLiveStatuses, 1000);
+  }
 }
 
 function formatWithoutYear(timestamp) {
@@ -226,43 +336,105 @@ function isGroupAllowed(devGroup) {
   return allowedGroupsList.includes(devGroup);
 }
 
+function updateKpiBar(devicesList, now) {
+  let total = devicesList.length;
+  let online = 0;
+  let offline = 0;
+  let errCount = 0;
+
+  devicesList.forEach(({ id, dev }) => {
+    let lastSeenTime = dev.last_seen ? Number(dev.last_seen) : 0;
+    let timeDiffSec = Math.floor((now - lastSeenTime) / 1000);
+    let isOnline = (dev.status === "ONLINE") && (timeDiffSec <= 60) && (lastSeenTime > 0);
+    deviceOnlineState[id] = isOnline;
+
+    if (isOnline) online++;
+    else offline++;
+
+    let inCnt = dev.input_count ?? 0;
+    let ratio = dev.ratio !== undefined ? parseFloat(dev.ratio) : 0.0;
+    let isRatioError = (inCnt > 0) && (ratio < 1.95 || ratio > 2.05);
+    if (isRatioError) errCount++;
+  });
+
+  const elTotal = document.getElementById("kpiTotalCount");
+  const elOnline = document.getElementById("kpiOnlineCount");
+  const elOffline = document.getElementById("kpiOfflineCount");
+  const elErr = document.getElementById("kpiErrorCount");
+  if (elTotal) elTotal.innerText = total;
+  if (elOnline) elOnline.innerText = online;
+  if (elOffline) elOffline.innerText = offline;
+  if (elErr) elErr.innerText = errCount;
+}
+
 function renderDevices() {
   const pcTbody = document.getElementById("pc-table-body");
   const mobileContainer = document.getElementById("mobile-cards-container");
   const filterValue = document.getElementById("groupFilter").value;
+  const searchVal = (document.getElementById("deviceSearch")?.value || "").trim().toLowerCase();
   const isAdmin = currentUser && (currentUser.email.toLowerCase() === ADMIN_EMAIL.toLowerCase());
 
   pcTbody.innerHTML = "";
   mobileContainer.innerHTML = "";
 
   if (!globalDeviceData) {
+    updateKpiBar([], Date.now());
     pcTbody.innerHTML = `<tr><td colspan="8" style="text-align:center; color: var(--text-muted); padding:24px;">Chưa có thiết bị nào trong cơ sở dữ liệu.</td></tr>`;
     mobileContainer.innerHTML = `<div style="text-align:center; color: var(--text-muted); padding: 24px;">Chưa có thiết bị nào trong cơ sở dữ liệu.</div>`;
     return;
   }
 
   const now = Date.now();
-  let totalCount = 0;
-  let groupsMap = {};
+  let permittedDevices = [];
 
   for (let id in globalDeviceData) {
     let dev = globalDeviceData[id];
-
     if (id.toLowerCase().includes('8266') || (dev.device_name && dev.device_name.toLowerCase().includes('8266'))) {
       continue;
     }
-
     let devGroup = dev.group || "Chưa Phân Nhóm";
-
     if (!isGroupAllowed(devGroup)) continue;
-    if (filterValue !== "ALL" && devGroup !== filterValue) continue;
+    permittedDevices.push({ id, dev, devGroup });
+  }
+
+  updateKpiBar(permittedDevices, now);
+
+  let totalCount = 0;
+  let groupsMap = {};
+
+  permittedDevices.forEach(({ id, dev, devGroup }) => {
+    if (filterValue !== "ALL" && devGroup !== filterValue) return;
+
+    let lastSeenTime = dev.last_seen ? Number(dev.last_seen) : 0;
+    let timeDiffSec = Math.floor((now - lastSeenTime) / 1000);
+    let isOnline = (dev.status === "ONLINE") && (timeDiffSec <= 60) && (lastSeenTime > 0);
+    let inCnt = dev.input_count ?? 0;
+    let ratio = dev.ratio !== undefined ? parseFloat(dev.ratio) : 0.0;
+    let isRatioError = (inCnt > 0) && (ratio < 1.95 || ratio > 2.05);
+
+    if (statusFilterMode === "ONLINE" && !isOnline) return;
+    if (statusFilterMode === "OFFLINE" && isOnline) return;
+    if (statusFilterMode === "ERROR" && !isRatioError) return;
+
+    if (searchVal) {
+      const hay = [
+        id,
+        dev.custom_name || "",
+        dev.mac || "",
+        dev.ip_wan || "",
+        dev.ip || "",
+        dev.ip_local || "",
+        devGroup
+      ].join(" ").toLowerCase();
+      if (!hay.includes(searchVal)) return;
+    }
 
     if (!groupsMap[devGroup]) {
       groupsMap[devGroup] = [];
     }
     groupsMap[devGroup].push({ id, dev });
     totalCount++;
-  }
+  });
 
   if (totalCount === 0) {
     pcTbody.innerHTML = `<tr><td colspan="8" style="text-align:center; color: var(--text-muted); padding:24px;">Không tìm thấy thiết bị phù hợp.</td></tr>`;
@@ -333,6 +505,8 @@ function renderDevices() {
 
         let macAddr = dev.mac || id;
         let fwVer = dev.firmware || "1.0.0";
+        let isOutdatedFw = latestFirmwareVer && fwVer !== "1.0.0" && compareSemver(fwVer, latestFirmwareVer) < 0;
+        let fwClass = isOutdatedFw ? "badge-fw outdated" : "badge-fw";
 
         let ipWan = dev.ip_wan || dev.ip || "--";
         let ipLocal = dev.ip_local || "--";
@@ -342,6 +516,7 @@ function renderDevices() {
         let mobileLastSeenText = formatWithoutYear(lastSeenTime);
 
         let isOnline = (dev.status === "ONLINE") && (timeDiffSec <= 60) && (lastSeenTime > 0);
+        deviceOnlineState[id] = isOnline;
 
         let inCnt = dev.input_count ?? 0;
         let outCnt = dev.output_count ?? 0;
@@ -353,6 +528,7 @@ function renderDevices() {
         let voltDisplay = voltVal !== undefined ? `${parseFloat(voltVal).toFixed(2)} V` : "--";
 
         let isRatioError = (inCnt > 0) && (ratio < 1.95 || ratio > 2.05);
+        let hasAlert = !isOnline || isRatioError;
 
         let isBlinking = lastSeenTracker[id] && (now < lastSeenTracker[id].blinkUntil);
         let dotClass = isBlinking ? "dot-blinking" : "";
@@ -361,8 +537,8 @@ function renderDevices() {
         let statusMobileHTML = "";
 
         if (isOnline) {
-          statusHTML = `<span class="status-badge status-online"><i class="fa-solid fa-circle ${dotClass}" style="font-size:6px;"></i> ONLINE</span>`;
-          statusMobileHTML = `<span class="status-online-dot"><i class="fa-solid fa-circle ${dotClass}" style="font-size:6px; color: var(--accent-green);"></i></span>`;
+          statusHTML = `<span class="status-badge status-online"><i class="fa-solid fa-circle live-dot-${id} ${dotClass}" style="font-size:6px;"></i> ONLINE</span>`;
+          statusMobileHTML = `<span class="status-online-dot"><i class="fa-solid fa-circle live-dot-${id} ${dotClass}" style="font-size:6px; color: var(--accent-green);"></i></span>`;
         } else {
           let lastSeenStr = formatWithoutYear(lastSeenTime);
           statusHTML = `
@@ -387,8 +563,12 @@ function renderDevices() {
             </div>
           `;
 
+          let mobilePulseStyle = isRatioError
+            ? "background: rgba(248, 113, 113, 0.2); border: 1px solid var(--accent-red); color: var(--accent-red);"
+            : "background: rgba(15, 23, 42, 0.6); border: 1px solid var(--border-color);";
+
           pulseMobileHTML = `
-            <div style="background: rgba(15, 23, 42, 0.6); border: 1px solid var(--border-color); padding: 4px 7px; border-radius: 7px; font-family: monospace; font-size: 11px; font-weight: 700; white-space: nowrap;">
+            <div style="${mobilePulseStyle} padding: 4px 7px; border-radius: 7px; font-family: monospace; font-size: 11px; font-weight: 700; white-space: nowrap;">
               <span style="color: #60a5fa;">IN:${inCnt}</span> | <span style="color: #f43f5e;">OUT:${outCnt}</span> | <span style="color: var(--accent-green);">v${fwVer}</span>
             </div>
           `;
@@ -408,9 +588,11 @@ function renderDevices() {
 
         let isMenuOpen = openMobileMenus[id] ? "active" : "";
         let cardBgStyle = openMobileMenus[id] ? "background: rgba(56, 189, 248, 0.08);" : "";
+        let rowAlertClass = hasAlert ? "row-alert" : "";
+        let cardAlertClass = hasAlert ? "card-alert" : "";
 
         pcTbody.innerHTML += `
-          <tr>
+          <tr class="${rowAlertClass}">
             <td>${statusHTML}</td>
             <td>
               <div class="device-name-container">
@@ -430,13 +612,13 @@ function renderDevices() {
               <span class="badge-mac">${macAddr}</span>
               <span class="info-sub"><i class="fa-solid fa-globe"></i> WAN: ${ipWan} · LAN: ${ipLocal}</span>
             </td>
-            <td><span class="badge-fw">v${fwVer}</span></td>
+            <td><span class="${fwClass}" title="${isOutdatedFw && latestFirmwareVer ? 'Bản mới nhất: v' + latestFirmwareVer : ''}">v${fwVer}</span></td>
             <td style="text-align: right;">${actionTd}</td>
           </tr>
         `;
 
         mobileGroupHTML += `
-          <div class="device-mobile-card" id="row-${id}" style="${cardBgStyle}">
+          <div class="device-mobile-card ${cardAlertClass}" id="row-${id}" style="${cardBgStyle}">
             <div class="mobile-card-main" onclick="toggleMobileMenu('${id}')">
               <div style="display: flex; align-items: center; gap: 6px;">
                 ${statusMobileHTML}
@@ -455,7 +637,7 @@ function renderDevices() {
               </div>
               <div class="mobile-extra-info">
                 <span class="mobile-lastseen"><i class="fa-regular fa-clock"></i> LastSeen: ${mobileLastSeenText}</span>
-                <span><b>FW:</b> <span style="color: var(--accent-green);">v${fwVer}</span></span>
+                <span><b>FW:</b> <span class="${fwClass}">v${fwVer}</span></span>
               </div>
               <div class="mobile-extra-info" style="font-family: monospace;">
                 <span>WAN: ${ipWan}</span>
@@ -567,7 +749,7 @@ async function saveUserAndPermissions() {
   const btnSave = document.getElementById("btnSaveUser");
 
   if (!email) {
-    alert("Vui lòng nhập Email tài khoản!");
+    showToast("Vui lòng nhập Email tài khoản!", "error");
     return;
   }
 
@@ -582,7 +764,7 @@ async function saveUserAndPermissions() {
   try {
     if (password) {
       if (password.length < 6) {
-        alert("Mật khẩu phải có ít nhất 6 ký tự!");
+        showToast("Mật khẩu phải có ít nhất 6 ký tự!", "error");
         btnSave.innerText = "TẠO TÀI KHOẢN & LƯU QUYỀN";
         btnSave.disabled = false;
         return;
@@ -615,14 +797,14 @@ async function saveUserAndPermissions() {
       updated_at: Date.now()
     });
 
-    alert(`Thao tác thành công cho tài khoản ${email}!`);
+    showToast(`Thao tác thành công cho tài khoản ${email}!`, "success");
     document.getElementById("permUserEmail").value = "";
     document.getElementById("permUserPassword").value = "";
     document.getElementById("permGroups").value = "";
     loadUserPermissionsList();
 
   } catch (err) {
-    alert("Lỗi: " + err.message);
+    showToast("Lỗi: " + err.message, "error");
   } finally {
     btnSave.innerText = "TẠO TÀI KHOẢN & LƯU QUYỀN";
     btnSave.disabled = false;
@@ -633,8 +815,11 @@ function deleteUserPermission(emailKey, email) {
   if (!currentUser || currentUser.email.toLowerCase() !== ADMIN_EMAIL.toLowerCase()) return;
   if (confirm(`Xóa phân quyền của tài khoản "${email}"?`)) {
     db.ref("users_permission/" + emailKey).remove()
-      .then(() => loadUserPermissionsList())
-      .catch(err => alert("Lỗi khi xóa: " + err.message));
+      .then(() => {
+        showToast(`Đã xóa phân quyền của ${email}`, "success");
+        loadUserPermissionsList();
+      })
+      .catch(err => showToast("Lỗi khi xóa: " + err.message, "error"));
   }
 }
 
@@ -756,15 +941,15 @@ function saveDeviceChanges() {
   const newGroup = document.getElementById("editGroupName").value.trim() || "Chưa Phân Nhóm";
 
   db.ref("devices/" + deviceId).update({ custom_name: newCustomName, group: newGroup })
-    .then(() => { alert("Cập nhật thành công!"); closeModal("editModal"); })
-    .catch(err => alert("Lỗi khi lưu: " + err.message));
+    .then(() => { showToast("Cập nhật thành công!", "success"); closeModal("editModal"); })
+    .catch(err => showToast("Lỗi khi lưu: " + err.message, "error"));
 }
 
 function deleteDevice(deviceId, deviceName) {
   if (!currentUser || currentUser.email.toLowerCase() !== ADMIN_EMAIL.toLowerCase()) return;
   if (confirm(`Xóa thiết bị "${deviceName}"?`)) {
     db.ref("devices/" + deviceId).remove()
-      .then(() => alert(`Đã xóa "${deviceName}"!`))
-      .catch(err => alert("Lỗi khi xóa: " + err.message));
+      .then(() => showToast(`Đã xóa "${deviceName}"!`, "success"))
+      .catch(err => showToast("Lỗi khi xóa: " + err.message, "error"));
   }
 }

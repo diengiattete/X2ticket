@@ -39,8 +39,9 @@
 
     .form-group { margin-bottom: 16px; text-align: left; }
     .form-group label { display: block; font-size: 11px; font-weight: 600; color: var(--text-muted); margin-bottom: 6px; text-transform: uppercase; }
-    .form-input, .filter-box select { width: 100%; padding: 9px 12px; border-radius: 8px; border: 1px solid var(--border-color); background: var(--bg-input); color: var(--text-main); font-size: 13px; outline: none; }
-    .form-input:focus { border-color: var(--accent-blue); }
+    .form-input, .filter-box select, .search-input { padding: 8px 11px; border-radius: 8px; border: 1px solid var(--border-color); background: var(--bg-input); color: var(--text-main); font-size: 12px; outline: none; }
+    .form-input { width: 100%; padding: 9px 12px; font-size: 13px; }
+    .form-input:focus, .filter-box select:focus, .search-input:focus { border-color: var(--accent-blue); }
 
     .btn-login, .btn-primary, .btn-cancel, .btn-logout, .btn-users { padding: 9px 14px; font-weight: 600; border: none; border-radius: 8px; cursor: pointer; font-size: 12px; }
     .btn-login, .btn-primary { background: linear-gradient(135deg, #38bdf8 0%, #0284c7 100%); color: #fff; width: 100%; }
@@ -67,17 +68,40 @@
 
     .app-version-badge { padding: 2px 7px; border-radius: 5px; font-size: 10px; font-weight: 700; background: rgba(148, 163, 184, 0.1); color: var(--accent-blue); border: 1px solid rgba(56, 189, 248, 0.25); font-family: monospace; width: fit-content; }
 
+    .kpi-grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; margin-bottom: 12px; }
+    .kpi-card {
+      background: rgba(15, 23, 42, 0.65);
+      border: 1px solid var(--border-color);
+      border-radius: 10px;
+      padding: 8px 10px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      cursor: pointer;
+      transition: border-color 0.2s, background 0.2s;
+    }
+    .kpi-card:hover { background: rgba(30, 41, 59, 0.8); }
+    .kpi-card.active-filter { border-color: var(--accent-blue); background: rgba(56, 189, 248, 0.12); }
+    .kpi-label { font-size: 10px; color: var(--text-muted); text-transform: uppercase; font-weight: 600; }
+    .kpi-value { font-size: 15px; font-weight: 700; font-family: monospace; margin-top: 2px; }
+
+    .toolbar-controls { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+    .search-wrap { position: relative; display: flex; align-items: center; }
+    .search-wrap i { position: absolute; left: 10px; color: var(--text-muted); font-size: 11px; pointer-events: none; }
+    .search-input { padding-left: 28px; min-width: 190px; }
+
     .card { background: var(--bg-surface); backdrop-filter: blur(12px); border-radius: 14px; border: 1px solid var(--border-color); padding: 12px; }
     .card-header { display: flex; flex-direction: column; margin-bottom: 12px; gap: 10px; }
     .card-title { font-size: 14px; font-weight: 600; display: flex; align-items: center; gap: 8px; }
     .card-title i { color: var(--accent-blue); }
 
-    .table-container { overflow-x: auto; border-radius: 8px; width: 100%; }
+    .table-container { overflow-x: auto; max-height: 72vh; overflow-y: auto; border-radius: 8px; width: 100%; }
 
     table { width: 100%; border-collapse: collapse; text-align: left; min-width: 920px; }
     th, td { padding: 6px 10px; border-bottom: 1px solid var(--border-color); font-size: 12px; vertical-align: middle; line-height: 1.25; }
-    th { background: rgba(15, 23, 42, 0.85); font-size: 11px; font-weight: 600; color: var(--text-muted); white-space: nowrap; padding-top: 8px; padding-bottom: 8px; }
+    th { position: sticky; top: 0; z-index: 3; background: #0f172a; font-size: 11px; font-weight: 600; color: var(--text-muted); white-space: nowrap; padding-top: 8px; padding-bottom: 8px; }
     tbody tr:hover { background: rgba(255, 255, 255, 0.02); }
+    tr.row-alert { border-left: 3px solid var(--accent-red); }
 
     .group-header-row td { padding: 5px 10px !important; background: rgba(56, 189, 248, 0.08); border-top: 1.5px solid var(--accent-blue); }
     .group-header-flex { display: flex; align-items: center; justify-content: space-between; gap: 8px; width: 100%; }
@@ -100,6 +124,7 @@
     .badge-mac, .badge-fw, .badge-group { padding: 2px 6px; border-radius: 4px; font-size: 11px; display: inline-block; white-space: nowrap; }
     .badge-mac { font-family: monospace; background: rgba(15, 23, 42, 0.85); color: var(--accent-blue); }
     .badge-fw { background: rgba(52, 211, 153, 0.12); color: var(--accent-green); font-weight: 600; font-family: monospace; }
+    .badge-fw.outdated { background: rgba(251, 191, 36, 0.15); color: var(--accent-yellow); }
     .badge-group { background: rgba(56, 189, 248, 0.1); color: var(--accent-blue); border-radius: 12px; padding: 2px 8px; white-space: nowrap; }
 
     @keyframes blinkGreenDot {
@@ -134,6 +159,11 @@
     .btn-delete { background: rgba(248, 113, 113, 0.1); color: var(--accent-red); border-color: rgba(248, 113, 113, 0.25); }
     .btn-restart { background: rgba(249, 115, 22, 0.15); color: var(--accent-orange); border-color: rgba(249, 115, 22, 0.3); }
 
+    .toast-container { position: fixed; bottom: 16px; right: 16px; display: flex; flex-direction: column; gap: 8px; z-index: 10000; max-width: 340px; }
+    .toast-msg { background: #1e293b; color: #f8fafc; border: 1px solid rgba(56, 189, 248, 0.4); border-left: 4px solid var(--accent-blue); padding: 10px 14px; border-radius: 8px; font-size: 12px; box-shadow: 0 10px 25px rgba(0, 0, 0, 0.5); }
+    .toast-msg.error { border-left-color: var(--accent-red); border-color: rgba(248, 113, 113, 0.4); }
+    .toast-msg.success { border-left-color: var(--accent-green); border-color: rgba(52, 211, 153, 0.4); }
+
     .modal-header { font-size: 15px; font-weight: 600; margin-bottom: 16px; display: flex; justify-content: space-between; align-items: center; }
     .modal-footer { display: flex; justify-content: space-between; align-items: center; margin-top: 20px; }
 
@@ -161,6 +191,12 @@
       body { padding: 6px 4px !important; }
       .container { padding: 0 !important; width: 100% !important; }
       .card { padding: 8px 6px !important; }
+
+      .kpi-grid { grid-template-columns: repeat(2, 1fr); gap: 6px; margin-bottom: 8px; }
+      .kpi-card { padding: 6px 8px; }
+      .kpi-value { font-size: 13px; }
+      .search-input { width: 100%; min-width: 0; }
+      .search-wrap { width: 100%; }
 
       .navbar { gap: 8px !important; margin-bottom: 10px !important; padding-bottom: 8px !important; }
       .nav-controls { gap: 6px !important; }
@@ -202,6 +238,7 @@
         flex-direction: column;
         gap: 4px;
       }
+      .device-mobile-card.card-alert { border-left: 3px solid var(--accent-red); }
 
       .mobile-card-main {
         display: flex;
@@ -299,13 +336,53 @@
     </div>
   </div>
 
+  <div class="kpi-grid">
+    <div class="kpi-card active-filter" id="kpiAll" onclick="setStatusFilter('ALL')">
+      <div>
+        <div class="kpi-label">Tổng thiết bị</div>
+        <div class="kpi-value" id="kpiTotalCount" style="color: var(--accent-blue);">0</div>
+      </div>
+      <i class="fa-solid fa-microchip" style="color: var(--accent-blue);"></i>
+    </div>
+    <div class="kpi-card" id="kpiOnline" onclick="setStatusFilter('ONLINE')">
+      <div>
+        <div class="kpi-label">Đang Online</div>
+        <div class="kpi-value" id="kpiOnlineCount" style="color: var(--accent-green);">0</div>
+      </div>
+      <i class="fa-solid fa-circle-check" style="color: var(--accent-green);"></i>
+    </div>
+    <div class="kpi-card" id="kpiOffline" onclick="setStatusFilter('OFFLINE')">
+      <div>
+        <div class="kpi-label">Offline</div>
+        <div class="kpi-value" id="kpiOfflineCount" style="color: var(--accent-red);">0</div>
+      </div>
+      <i class="fa-solid fa-circle-xmark" style="color: var(--accent-red);"></i>
+    </div>
+    <div class="kpi-card" id="kpiError" onclick="setStatusFilter('ERROR')">
+      <div>
+        <div class="kpi-label">Lỗi xung</div>
+        <div class="kpi-value" id="kpiErrorCount" style="color: var(--accent-orange);">0</div>
+      </div>
+      <i class="fa-solid fa-triangle-exclamation" style="color: var(--accent-orange);"></i>
+    </div>
+  </div>
+
   <div class="card">
     <div class="card-header">
       <div class="card-title"><i class="fa-solid fa-server"></i> Theo dõi & quản lý thiết bị</div>
-      <div class="filter-box">
-        <select id="groupFilter" onchange="renderDevices()">
-          <option value="ALL">-- Tất cả nhóm --</option>
-        </select>
+      <div class="toolbar-controls">
+        <div class="search-wrap">
+          <i class="fa-solid fa-magnifying-glass"></i>
+          <input type="text" id="deviceSearch" class="search-input" placeholder="Tìm tên, MAC, IP..." oninput="renderDevices()">
+        </div>
+        <div class="filter-box">
+          <select id="groupFilter" onchange="renderDevices()">
+            <option value="ALL">-- Tất cả nhóm --</option>
+          </select>
+        </div>
+        <button type="button" class="btn-toggle-group" id="btnToggleAllGroups" onclick="toggleAllGroups()">
+          <i class="fa-solid fa-up-right-and-down-left-from-center"></i> Thu gọn tất cả
+        </button>
       </div>
     </div>
 
@@ -334,6 +411,8 @@
     </div>
   </div>
 </div>
+
+<div class="toast-container" id="toastContainer"></div>
 
 <div class="modal-overlay" id="editModal">
   <div class="modal-box">
