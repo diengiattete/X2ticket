@@ -1,4 +1,6 @@
 const ADMIN_EMAIL = "trung@fun.io";
+const CMD_HISTORY_KEY = "fc_command_history_v1";
+const MAX_CMD_HISTORY = 30;
 const firebaseConfig = {
   apiKey: "AIzaSyDroRCHXWV_cspD1tbWgvTpr7yF-uqWWPM",
   authDomain: "trungio.firebaseapp.com",
@@ -24,6 +26,8 @@ let deviceOnlineState = {};
 let latestGatewayFirmwareVer = null;
 let latestNodeFirmwareVer = null;
 let wanToGroupsMap = {};
+let groupDeviceCounts = {};
+let totalGroupedDevicesCount = 0;
 
 let openMobileMenus = {};
 let collapsedGroups = {};
@@ -56,6 +60,82 @@ function isExplicitlyGrouped(dev) {
   return g !== "" && g !== "Chưa Phân Nhóm";
 }
 
+function getCommandHistory() {
+  try {
+    const raw = localStorage.getItem(CMD_HISTORY_KEY);
+    const parsed = raw ? JSON.parse(raw) : [];
+    return Array.isArray(parsed) ? parsed : [];
+  } catch (e) {
+    return [];
+  }
+}
+
+function recordCommandHistory(actionType, targetLabel, detail) {
+  const history = getCommandHistory();
+  history.unshift({
+    ts: Date.now(),
+    action: actionType,
+    target: targetLabel,
+    detail: detail || "",
+    by: currentUser ? currentUser.email : "admin"
+  });
+  const trimmed = history.slice(0, MAX_CMD_HISTORY);
+  try {
+    localStorage.setItem(CMD_HISTORY_KEY, JSON.stringify(trimmed));
+  } catch (e) {}
+  renderCommandHistory();
+}
+
+function clearCommandHistory() {
+  localStorage.removeItem(CMD_HISTORY_KEY);
+  renderCommandHistory();
+  showToast("Đã xóa lịch sử thao tác.", "success");
+}
+
+function renderCommandHistory() {
+  const el = document.getElementById("commandHistoryList");
+  if (!el) return;
+  const history = getCommandHistory();
+  if (history.length === 0) {
+    el.innerHTML = `<div style="text-align:center; color:var(--text-muted); padding:8px;">Chưa có thao tác nào được ghi nhận.</div>`;
+    return;
+  }
+  el.innerHTML = history.map(item => {
+    const timeStr = new Date(item.ts).toLocaleString("vi-VN", {
+      day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit", second: "2-digit"
+    });
+    const tagClass = item.action === "restart" ? "restart" : (item.action === "update" ? "update" : "group");
+    return `
+      <div class="cmd-history-item">
+        <div>
+          <span class="cmd-tag ${tagClass}">${item.action}</span>
+          <b style="margin-left:4px;">${item.target}</b>
+          ${item.detail ? `<span style="color:var(--text-muted);"> — ${item.detail}</span>` : ""}
+        </div>
+        <span style="color:var(--text-muted); font-size:10px;">${timeStr}</span>
+      </div>
+    `;
+  }).join("");
+}
+
+function computeGroupDeviceCounts(data) {
+  const counts = {};
+  let total = 0;
+  if (data) {
+    for (let id in data) {
+      const dev = data[id];
+      if (!dev || isExcludedDevice(id, dev)) continue;
+      if (isExplicitlyGrouped(dev)) {
+        const g = String(dev.group).trim();
+        counts[g] = (counts[g] || 0) + 1;
+        total++;
+      }
+    }
+  }
+  groupDeviceCounts = counts;
+  totalGroupedDevicesCount = total;
+}
+
 function buildWanGroupsMap(data) {
   const map = {};
   if (!data) return map;
@@ -86,8 +166,12 @@ function getSuggestedGroupsForDevice(dev) {
 
 function applySuggestedGroup(deviceId, groupName) {
   if (!isAdminUser()) return;
+  const devName = (globalDeviceData && globalDeviceData[deviceId] && globalDeviceData[deviceId].custom_name) || deviceId;
   db.ref("devices/" + deviceId).update({ group: groupName })
-    .then(() => showToast(`Đã gán thiết bị vào nhóm "${groupName}"`, "success"))
+    .then(() => {
+      recordCommandHistory("group", devName, `Gán nhóm → ${groupName}`);
+      showToast(`Đã gán thiết bị vào nhóm "${groupName}"`, "success");
+    })
     .catch(err => showToast("Lỗi khi gán nhóm: " + err.message, "error"));
 }
 
@@ -363,10 +447,12 @@ function restartSpecificMaster(deviceId, deviceDisplayName) {
 }
 
 function sendMasterCommand(deviceId, commandVal) {
+  const devName = (globalDeviceData && globalDeviceData[deviceId] && globalDeviceData[deviceId].custom_name) || deviceId;
   db.ref("devices/" + deviceId).update({
     command: commandVal,
     command_time: firebase.database.ServerValue.TIMESTAMP
   }).then(() => {
+    recordCommandHistory(commandVal, devName, deviceId);
     showToast(`Đã gửi lệnh "${commandVal}" tới ${deviceId}`, "success");
   }).catch(err => {
     showToast("Lỗi khi gửi lệnh: " + err.message, "error");
@@ -456,11 +542,15 @@ function listenToDatabase() {
     }
 
     globalDeviceData = newData;
+    computeGroupDeviceCounts(globalDeviceData);
     wanToGroupsMap = buildWanGroupsMap(globalDeviceData);
     computeLatestFirmwares(globalDeviceData);
     if (globalDeviceData) updateGroupDropdown(globalDeviceData);
     renderDevices();
     renderUnassignedSectionInModal();
+    if (document.getElementById("usersModal").style.display === "flex") {
+      loadUserPermissionsList();
+    }
   }, (error) => showToast("Lỗi truy cập dữ liệu: " + error.message, "error"));
 
   if (!window.__fcTickTimer) {
@@ -875,10 +965,12 @@ function openUsersModal() {
   document.getElementById("usersModal").style.display = "flex";
   loadUserPermissionsList();
   renderUnassignedSectionInModal();
+  renderCommandHistory();
 }
 
 function loadUserPermissionsList() {
   const tbody = document.getElementById("userPermTableBody");
+  if (!tbody) return;
   tbody.innerHTML = `<tr><td colspan="3" style="text-align:center; color:var(--text-muted);">Đang tải danh sách...</td></tr>`;
 
   db.ref("users_permission").once("value", (snapshot) => {
@@ -892,11 +984,15 @@ function loadUserPermissionsList() {
     for (let emailKey in data) {
       let originalEmail = decodeEmail(emailKey);
       let groupsArr = data[emailKey].allowed_groups || [];
-      let groupsStr = groupsArr.join(", ");
+      let groupsBadgesHtml = groupsArr.map(g => {
+        const gTrim = String(g).trim();
+        const cnt = gTrim === "*" ? totalGroupedDevicesCount : (groupDeviceCounts[gTrim] || 0);
+        return `<span class="badge-group">${gTrim}<span class="badge-group-count">(${cnt})</span></span>`;
+      }).join("");
 
       html += `<tr>
         <td><b>${originalEmail}</b></td>
-        <td><span class="badge-group">${groupsStr}</span></td>
+        <td>${groupsBadgesHtml}</td>
         <td style="text-align:right;">
           <button class="btn-delete" style="padding:2px 6px;" onclick="deleteUserPermission('${emailKey}', '${originalEmail}')"><i class="fa-solid fa-trash"></i></button>
         </td>
@@ -1023,6 +1119,41 @@ function viewHourlyLog(macAddress) {
   });
 }
 
+function exportLogsToCsv() {
+  if (!currentFilteredLogs || currentFilteredLogs.length === 0) {
+    showToast("Không có dữ liệu nhật ký để xuất CSV.", "error");
+    return;
+  }
+
+  const mac = document.getElementById("currentLogMac").value || "device";
+  const dateFilter = document.getElementById("logDateFilter").value || "all";
+  const header = ["ThoiGian", "IN", "OUT", "Ratio", "NhietDo_C", "DienAp_V"];
+
+  const rows = currentFilteredLogs.map(item => {
+    const timeStr = new Date(item.timestamp).toLocaleString("vi-VN");
+    const inVal = item.hourly_in ?? item.input_count ?? item.in ?? 0;
+    const outVal = item.hourly_out ?? item.output_count ?? item.out ?? 0;
+    const ratioVal = item.ratio ?? 0;
+    const tempVal = item.temperature ?? item.temp ?? "";
+    const voltVal = item.voltage ?? item.vcc ?? "";
+    return [timeStr, inVal, outVal, ratioVal, tempVal, voltVal]
+      .map(v => `"${String(v).replace(/"/g, '""')}"`)
+      .join(",");
+  });
+
+  const csvContent = "\uFEFF" + [header.join(","), ...rows].join("\n");
+  const blob = new Blob([csvContent], { type: "text/csv;charset=utf-8;" });
+  const url = URL.createObjectURL(blob);
+  const link = document.createElement("a");
+  link.href = url;
+  link.download = `log_${mac}_${dateFilter}.csv`;
+  document.body.appendChild(link);
+  link.click();
+  document.body.removeChild(link);
+  URL.revokeObjectURL(url);
+  showToast(`Đã xuất ${currentFilteredLogs.length} bản ghi ra CSV.`, "success");
+}
+
 function displayLogItems() {
   const container = document.getElementById("logContainer");
   if (currentFilteredLogs.length === 0) {
@@ -1105,9 +1236,15 @@ function saveDeviceChanges() {
   const deviceId = document.getElementById("editDeviceId").value;
   const newCustomName = document.getElementById("editDeviceName").value.trim();
   const newGroup = document.getElementById("editGroupName").value.trim() || "Chưa Phân Nhóm";
+  const oldGroup = (globalDeviceData && globalDeviceData[deviceId] && globalDeviceData[deviceId].group) || "Chưa Phân Nhóm";
 
   db.ref("devices/" + deviceId).update({ custom_name: newCustomName, group: newGroup })
-    .then(() => { showToast("Cập nhật thành công!", "success"); closeModal("editModal"); })
+    .then(() => {
+      const label = newCustomName || deviceId;
+      recordCommandHistory("group", label, oldGroup !== newGroup ? `${oldGroup} → ${newGroup}` : "Cập nhật tên trạm");
+      showToast("Cập nhật thành công!", "success");
+      closeModal("editModal");
+    })
     .catch(err => showToast("Lỗi khi lưu: " + err.message, "error"));
 }
 
