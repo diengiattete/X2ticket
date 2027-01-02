@@ -1,4 +1,3 @@
-
 const ADMIN_EMAIL = "trung@fun.io";
 const firebaseConfig = {
   apiKey: "AIzaSyDroRCHXWV_cspD1tbWgvTpr7yF-uqWWPM",
@@ -23,6 +22,7 @@ let currentLogLimit = 50;
 let lastSeenTracker = {};
 
 let openMobileMenus = {};
+let collapsedGroups = {}; // Mặc định undefined/false => tất cả nhóm đều xổ ra
 
 function encodeEmail(email) {
   return email.replace(/\./g, '_dot_').replace(/@/g, '_at_');
@@ -109,6 +109,11 @@ function handleLogin(e) {
 function logout() {
   localStorage.removeItem("fc_has_session");
   auth.signOut().then(() => location.reload());
+}
+
+function toggleGroupCollapse(groupKey) {
+  collapsedGroups[groupKey] = !collapsedGroups[groupKey];
+  renderDevices();
 }
 
 function restartSpecificMaster(deviceId, deviceDisplayName) {
@@ -223,8 +228,8 @@ function renderDevices() {
   mobileContainer.innerHTML = "";
 
   if (!globalDeviceData) {
-    pcTbody.innerHTML = `<tr><td colspan="8" style="text-align:center; color: var(--text-muted); padding:30px;">Chưa có thiết bị nào trong cơ sở dữ liệu.</td></tr>`;
-    mobileContainer.innerHTML = `<div style="text-align:center; color: var(--text-muted); padding: 30px;">Chưa có thiết bị nào trong cơ sở dữ liệu.</div>`;
+    pcTbody.innerHTML = `<tr><td colspan="7" style="text-align:center; color: var(--text-muted); padding:24px;">Chưa có thiết bị nào trong cơ sở dữ liệu.</td></tr>`;
+    mobileContainer.innerHTML = `<div style="text-align:center; color: var(--text-muted); padding: 24px;">Chưa có thiết bị nào trong cơ sở dữ liệu.</div>`;
     return;
   }
 
@@ -252,8 +257,8 @@ function renderDevices() {
   }
 
   if (totalCount === 0) {
-    pcTbody.innerHTML = `<tr><td colspan="8" style="text-align:center; color: var(--text-muted); padding:30px;">Không tìm thấy thiết bị phù hợp.</td></tr>`;
-    mobileContainer.innerHTML = `<div style="text-align:center; color: var(--text-muted); padding: 30px;">Không tìm thấy thiết bị phù hợp.</div>`;
+    pcTbody.innerHTML = `<tr><td colspan="7" style="text-align:center; color: var(--text-muted); padding:24px;">Không tìm thấy thiết bị phù hợp.</td></tr>`;
+    mobileContainer.innerHTML = `<div style="text-align:center; color: var(--text-muted); padding: 24px;">Không tìm thấy thiết bị phù hợp.</div>`;
     return;
   }
 
@@ -274,182 +279,203 @@ function renderDevices() {
       return nameA.localeCompare(nameB, 'vi', { sensitivity: 'base' });
     });
 
+    const isCollapsed = !!collapsedGroups[devGroup]; // Mặc định false => xổ ra
+    const safeGroupKey = encodeURIComponent(devGroup);
+    const toggleIcon = isCollapsed ? "fa-chevron-down" : "fa-chevron-up";
+    const toggleText = isCollapsed ? "Xổ ra" : "Thu gọn";
+
+    // 1. Header nhóm trên PC có nút Thu gọn / Xổ ra
     pcTbody.innerHTML += `
-      <tr style="background: rgba(56, 189, 248, 0.08); border-top: 2px solid var(--accent-blue);">
-        <td colspan="8" style="font-weight: 700; color: var(--accent-blue); padding: 8px 12px; font-size: 14px;">
-          <i class="fa-solid fa-layer-group" style="margin-right: 6px;"></i> NHÓM: ${devGroup} <span style="font-weight: 400; color: var(--text-muted); font-size: 12px;">(${groupsMap[devGroup].length} thiết bị)</span>
+      <tr class="group-header-row">
+        <td colspan="7" style="font-weight: 700; color: var(--accent-blue); font-size: 13px;">
+          <div class="group-header-flex">
+            <span><i class="fa-solid fa-layer-group" style="margin-right: 6px;"></i> NHÓM: ${devGroup} <span style="font-weight: 400; color: var(--text-muted); font-size: 11px;">(${groupsMap[devGroup].length} thiết bị)</span></span>
+            <button type="button" class="btn-toggle-group" onclick="toggleGroupCollapse(decodeURIComponent('${safeGroupKey}'))">
+              <i class="fa-solid ${toggleIcon}"></i> ${toggleText}
+            </button>
+          </div>
         </td>
       </tr>
     `;
 
+    // 2. Header nhóm trên Mobile có nút Thu gọn / Xổ ra
     let mobileGroupHTML = `
       <div class="mobile-group-section">
         <div class="mobile-group-header-card">
           <span><i class="fa-solid fa-layer-group" style="margin-right: 4px;"></i> NHÓM: ${devGroup} (${groupsMap[devGroup].length})</span>
+          <button type="button" class="btn-toggle-group" onclick="toggleGroupCollapse(decodeURIComponent('${safeGroupKey}'))">
+            <i class="fa-solid ${toggleIcon}"></i> ${toggleText}
+          </button>
         </div>
     `;
 
-    groupsMap[devGroup].forEach(item => {
-      let id = item.id;
-      let dev = item.dev;
+    if (!isCollapsed) {
+      groupsMap[devGroup].forEach(item => {
+        let id = item.id;
+        let dev = item.dev;
 
-      let isGateway = id.toLowerCase().includes('gateway') || (dev.type && dev.type === 'gateway');
-      let topCodeHtml = "";
-      let customName = dev.custom_name || (isGateway ? "Gateway Trung Tâm" : "Chưa đặt tên");
+        let isGateway = id.toLowerCase().includes('gateway') || (dev.type && dev.type === 'gateway');
+        let topCodeHtml = "";
+        let customName = dev.custom_name || (isGateway ? "Gateway Trung Tâm" : "Chưa đặt tên");
 
-      if (isGateway) {
-        topCodeHtml = `<span class="device-esp-id" style="color: var(--accent-orange);"><i class="fa-solid fa-network-wired"></i> GATEWAY SYSTEM</span>`;
-      } else {
-        let cleanId = id.replace(/^ESP_/, '');
-        topCodeHtml = `<span class="device-esp-id"><i class="fa-solid fa-microchip"></i> ESP_${cleanId}</span>`;
-      }
+        if (isGateway) {
+          topCodeHtml = `<span class="device-esp-id" style="color: var(--accent-orange);"><i class="fa-solid fa-network-wired"></i> GATEWAY SYSTEM</span>`;
+        } else {
+          let cleanId = id.replace(/^ESP_/, '');
+          topCodeHtml = `<span class="device-esp-id"><i class="fa-solid fa-microchip"></i> ESP_${cleanId}</span>`;
+        }
 
-      let macAddr = dev.mac || id;
-      let fwVer = dev.firmware || "1.0.0";
+        let macAddr = dev.mac || id;
+        let fwVer = dev.firmware || "1.0.0";
 
-      let ipWan = dev.ip_wan || dev.ip || "--";
-      let ipLocal = dev.ip_local || "--";
+        let ipWan = dev.ip_wan || dev.ip || "--";
+        let ipLocal = dev.ip_local || "--";
 
-      let lastSeenTime = dev.last_seen ? Number(dev.last_seen) : 0;
-      let timeDiffSec = Math.floor((now - lastSeenTime) / 1000);
-      let mobileLastSeenText = formatWithoutYear(lastSeenTime);
+        let lastSeenTime = dev.last_seen ? Number(dev.last_seen) : 0;
+        let timeDiffSec = Math.floor((now - lastSeenTime) / 1000);
+        let mobileLastSeenText = formatWithoutYear(lastSeenTime);
 
-      let isOnline = (dev.status === "ONLINE") && (timeDiffSec <= 60) && (lastSeenTime > 0);
+        let isOnline = (dev.status === "ONLINE") && (timeDiffSec <= 60) && (lastSeenTime > 0);
 
-      let inCnt = dev.input_count ?? 0;
-      let outCnt = dev.output_count ?? 0;
-      let ratio = dev.ratio !== undefined ? parseFloat(dev.ratio) : 0.0;
-      let pulseUs = dev.pulse_width_us ?? "--";
+        let inCnt = dev.input_count ?? 0;
+        let outCnt = dev.output_count ?? 0;
+        let ratio = dev.ratio !== undefined ? parseFloat(dev.ratio) : 0.0;
+        let pulseUs = dev.pulse_width_us ?? "--";
 
-      let tempVal = dev.temperature ?? dev.temp;
-      let tempDisplay = tempVal !== undefined ? `${parseFloat(tempVal).toFixed(1)} °C` : "--";
-      let voltVal = dev.voltage ?? dev.vcc;
-      let voltDisplay = voltVal !== undefined ? `${parseFloat(voltVal).toFixed(2)} V` : "--";
+        let tempVal = dev.temperature ?? dev.temp;
+        let tempDisplay = tempVal !== undefined ? `${parseFloat(tempVal).toFixed(1)} °C` : "--";
+        let voltVal = dev.voltage ?? dev.vcc;
+        let voltDisplay = voltVal !== undefined ? `${parseFloat(voltVal).toFixed(2)} V` : "--";
 
-      let isRatioError = (inCnt > 0) && (ratio < 1.95 || ratio > 2.05);
+        let isRatioError = (inCnt > 0) && (ratio < 1.95 || ratio > 2.05);
 
-      let isBlinking = lastSeenTracker[id] && (now < lastSeenTracker[id].blinkUntil);
-      let dotClass = isBlinking ? "dot-blinking" : "";
+        let isBlinking = lastSeenTracker[id] && (now < lastSeenTracker[id].blinkUntil);
+        let dotClass = isBlinking ? "dot-blinking" : "";
 
-      let statusHTML = "";
-      let statusMobileHTML = "";
+        let statusHTML = "";
+        let statusMobileHTML = "";
 
-      if (isOnline) {
-        statusHTML = `<span class="status-badge status-online"><i class="fa-solid fa-circle ${dotClass}" style="font-size:7px;"></i> ONLINE</span>`;
-        statusMobileHTML = `<span class="status-online-dot"><i class="fa-solid fa-circle ${dotClass}" style="font-size:7px; color: var(--accent-green);"></i></span>`;
-      } else {
-        let lastSeenStr = formatWithoutYear(lastSeenTime);
-        statusHTML = `
-          <span class="status-badge status-offline"><i class="fa-solid fa-circle-xmark" style="font-size:9px;"></i> OFFLINE</span>
-          <span class="info-sub" style="color: var(--accent-red);">${lastSeenStr}</span>
-        `;
-        statusMobileHTML = `<span class="status-offline-dot" title="Offline: ${lastSeenStr}"><i class="fa-solid fa-circle" style="font-size:7px; color: var(--accent-red);"></i></span>`;
-      }
+        if (isOnline) {
+          statusHTML = `<span class="status-badge status-online"><i class="fa-solid fa-circle ${dotClass}" style="font-size:6px;"></i> ONLINE</span>`;
+          statusMobileHTML = `<span class="status-online-dot"><i class="fa-solid fa-circle ${dotClass}" style="font-size:6px; color: var(--accent-green);"></i></span>`;
+        } else {
+          let lastSeenStr = formatWithoutYear(lastSeenTime);
+          statusHTML = `
+            <span class="status-badge status-offline"><i class="fa-solid fa-circle-xmark" style="font-size:8px;"></i> OFFLINE</span>
+            <span class="info-sub" style="color: var(--accent-red);">${lastSeenStr}</span>
+          `;
+          statusMobileHTML = `<span class="status-offline-dot" title="Offline: ${lastSeenStr}"><i class="fa-solid fa-circle" style="font-size:6px; color: var(--accent-red);"></i></span>`;
+        }
 
-      let pulseColumnHTML = "";
-      let pulseMobileHTML = "";
-      if (isGateway) {
-        pulseColumnHTML = `<span style="color: var(--text-muted); font-size: 11px;"><i class="fa-solid fa-server"></i> Điều phối trung tâm</span>`;
-        pulseMobileHTML = `<span style="color: var(--text-muted); font-size: 11px;">Điều phối trung tâm</span>`;
-      } else {
-        let pulseContainerClass = isRatioError ? "pulse-container-error" : "pulse-container-normal";
-        let ratioDisplay = isRatioError
-          ? `<span style="color: var(--accent-red); font-weight: bold;">LỖI (${ratio}x)</span>`
-          : `<b>${ratio}x</b>`;
+        let pulseColumnHTML = "";
+        let pulseMobileHTML = "";
+        if (isGateway) {
+          pulseColumnHTML = `<span style="color: var(--text-muted); font-size: 11px;"><i class="fa-solid fa-server"></i> Điều phối trung tâm</span>`;
+          pulseMobileHTML = `<span style="color: var(--text-muted); font-size: 11px;">Điều phối trung tâm</span>`;
+        } else {
+          let pulseContainerClass = isRatioError ? "pulse-container-error" : "pulse-container-normal";
+          let ratioDisplay = isRatioError
+            ? `<span style="color: var(--accent-red); font-weight: bold;">LỖI (${ratio}x)</span>`
+            : `<b>${ratio}x</b>`;
 
-        pulseColumnHTML = `
-          <div class="${pulseContainerClass}">
-            IN: <span class="pulse-counter pulse-in">${inCnt}</span> |
-            OUT: <span class="pulse-counter pulse-out">${outCnt}</span>
-          </div>
-          <span class="info-sub">Tỷ lệ: ${ratioDisplay} | Độ rộng: ${pulseUs} µs</span>
-        `;
-
-        pulseMobileHTML = `
-          <div style="background: rgba(15, 23, 42, 0.6); border: 1px solid var(--border-color); padding: 5px 8px; border-radius: 8px; font-family: monospace; font-size: 11px; font-weight: 700; white-space: nowrap;">
-            <span style="color: #60a5fa;">IN:${inCnt}</span> | <span style="color: #f43f5e;">OUT:${outCnt}</span> | <span style="color: var(--accent-green);">v${fwVer}</span>
-          </div>
-        `;
-      }
-
-      let safeCustomName = (dev.custom_name || "").replace(/'/g, "\\'");
-      let actionTd = `
-        <div class="action-group">
-          ${isGateway && isAdmin ? `<button class="btn-restart" onclick="restartSpecificMaster('${id}', '${safeCustomName}')"><i class="fa-solid fa-power-off"></i> Restart</button>` : ''}
-          ${!isGateway ? `<button class="btn-log" onclick="viewHourlyLog('${id}')"><i class="fa-solid fa-clock-rotate-left"></i> Nhật Ký</button>` : ''}
-          ${isAdmin ? `
-            <button class="btn-edit" onclick="openEditModal('${id}', '${safeCustomName}', '${devGroup}')"><i class="fa-solid fa-pen"></i> Sửa</button>
-            <button class="btn-delete" onclick="deleteDevice('${id}', '${customName}')"><i class="fa-solid fa-trash-can"></i> Xóa</button>
-          ` : ''}
-        </div>
-      `;
-
-      let isMenuOpen = openMobileMenus[id] ? "active" : "";
-      let cardBgStyle = openMobileMenus[id] ? "background: rgba(56, 189, 248, 0.08);" : "";
-
-      pcTbody.innerHTML += `
-        <tr>
-          <td>${statusHTML}</td>
-          <td>
-            <div class="device-name-container">
-              ${topCodeHtml}
-              <span class="device-custom-name">${customName}</span>
+          pulseColumnHTML = `
+            <div class="${pulseContainerClass}">
+              IN: <span class="pulse-counter pulse-in">${inCnt}</span> |
+              OUT: <span class="pulse-counter pulse-out">${outCnt}</span>
             </div>
-          </td>
-          <td><span class="badge-group">${devGroup}</span></td>
-          <td>${pulseColumnHTML}</td>
-          <td>
-            <div class="env-box">
-              <div class="env-item"><i class="fa-solid fa-temperature-half" style="color: var(--accent-orange);"></i> <b>${tempDisplay}</b></div>
-              <div class="env-item"><i class="fa-solid fa-bolt" style="color: var(--accent-yellow);"></i> <b>${voltDisplay}</b></div>
-            </div>
-          </td>
-          <td>
-            <span class="badge-mac">${macAddr}</span>
-            <span class="info-sub"><i class="fa-solid fa-globe"></i> WAN: ${ipWan}</span>
-            <span class="info-sub"><i class="fa-solid fa-network-wired"></i> LAN: ${ipLocal}</span>
-          </td>
-          <td><span class="badge-fw">v${fwVer}</span></td>
-          <td style="text-align: right;">${actionTd}</td>
-        </tr>
-      `;
+            <span class="info-sub">Tỷ lệ: ${ratioDisplay} | Độ rộng: ${pulseUs} µs</span>
+          `;
 
-      mobileGroupHTML += `
-        <div class="device-mobile-card" id="row-${id}" style="${cardBgStyle}">
-          <div class="mobile-card-main" onclick="toggleMobileMenu('${id}')">
-            <div style="display: flex; align-items: center; gap: 8px;">
-              ${statusMobileHTML}
+          pulseMobileHTML = `
+            <div style="background: rgba(15, 23, 42, 0.6); border: 1px solid var(--border-color); padding: 4px 7px; border-radius: 7px; font-family: monospace; font-size: 11px; font-weight: 700; white-space: nowrap;">
+              <span style="color: #60a5fa;">IN:${inCnt}</span> | <span style="color: #f43f5e;">OUT:${outCnt}</span> | <span style="color: var(--accent-green);">v${fwVer}</span>
+            </div>
+          `;
+        }
+
+        let safeCustomName = (dev.custom_name || "").replace(/'/g, "\\'");
+        let actionTd = `
+          <div class="action-group">
+            ${isGateway && isAdmin ? `<button class="btn-restart" onclick="restartSpecificMaster('${id}', '${safeCustomName}')"><i class="fa-solid fa-power-off"></i> Restart</button>` : ''}
+            ${!isGateway ? `<button class="btn-log" onclick="viewHourlyLog('${id}')"><i class="fa-solid fa-clock-rotate-left"></i> Nhật Ký</button>` : ''}
+            ${isAdmin ? `
+              <button class="btn-edit" onclick="openEditModal('${id}', '${safeCustomName}', '${devGroup}')"><i class="fa-solid fa-pen"></i> Sửa</button>
+              <button class="btn-delete" onclick="deleteDevice('${id}', '${customName}')"><i class="fa-solid fa-trash-can"></i> Xóa</button>
+            ` : ''}
+          </div>
+        `;
+
+        let isMenuOpen = openMobileMenus[id] ? "active" : "";
+        let cardBgStyle = openMobileMenus[id] ? "background: rgba(56, 189, 248, 0.08);" : "";
+
+        // Dòng PC gọn chiều cao, MAC chung dòng với FW
+        pcTbody.innerHTML += `
+          <tr>
+            <td>${statusHTML}</td>
+            <td>
               <div class="device-name-container">
                 ${topCodeHtml}
-                <span class="device-custom-name" style="font-size: 13px;">${customName} <i class="fa-solid fa-chevron-down" style="font-size: 9px; opacity: 0.5;"></i></span>
+                <span class="device-custom-name">${customName}</span>
+              </div>
+            </td>
+            <td><span class="badge-group">${devGroup}</span></td>
+            <td>${pulseColumnHTML}</td>
+            <td>
+              <div class="env-box">
+                <div class="env-item"><i class="fa-solid fa-temperature-half" style="color: var(--accent-orange);"></i> <b>${tempDisplay}</b></div>
+                <div class="env-item"><i class="fa-solid fa-bolt" style="color: var(--accent-yellow);"></i> <b>${voltDisplay}</b></div>
+              </div>
+            </td>
+            <td>
+              <div class="mac-fw-inline">
+                <span class="badge-mac">${macAddr}</span>
+                <span class="badge-fw">v${fwVer}</span>
+              </div>
+              <span class="info-sub"><i class="fa-solid fa-globe"></i> WAN: ${ipWan} · LAN: ${ipLocal}</span>
+            </td>
+            <td style="text-align: right;">${actionTd}</td>
+          </tr>
+        `;
+
+        // Thẻ Mobile gọn chiều cao, có LastSeen (không đếm số giây)
+        mobileGroupHTML += `
+          <div class="device-mobile-card" id="row-${id}" style="${cardBgStyle}">
+            <div class="mobile-card-main" onclick="toggleMobileMenu('${id}')">
+              <div style="display: flex; align-items: center; gap: 6px;">
+                ${statusMobileHTML}
+                <div class="device-name-container">
+                  ${topCodeHtml}
+                  <span class="device-custom-name" style="font-size: 12px;">${customName} <i class="fa-solid fa-chevron-down" style="font-size: 9px; opacity: 0.5;"></i></span>
+                </div>
+              </div>
+              <div>${pulseMobileHTML}</div>
+            </div>
+
+            <div class="mobile-dropdown-menu ${isMenuOpen}" id="menu-${id}">
+              <div class="mobile-extra-info">
+                <span><b>Nhiệt độ:</b> <span style="color: var(--accent-orange);"><i class="fa-solid fa-temperature-half"></i> ${tempDisplay}</span></span>
+                <span><b>Điện áp:</b> <span style="color: var(--accent-yellow);"><i class="fa-solid fa-bolt"></i> ${voltDisplay}</span></span>
+              </div>
+              <div class="mobile-extra-info">
+                <span class="mobile-lastseen"><i class="fa-regular fa-clock"></i> LastSeen: ${mobileLastSeenText}</span>
+                <span><b>Tỷ lệ:</b> ${isGateway ? '--' : ratio + 'x'}</span>
+              </div>
+              <div class="mobile-extra-info" style="font-family: monospace;">
+                <span>WAN: ${ipWan}</span>
+                <span>LAN: ${ipLocal}</span>
+              </div>
+              <div class="mobile-extra-info" style="font-family: monospace; font-size: 10px; color: var(--accent-blue);">
+                <span>MAC: ${macAddr}</span>
+                <span class="badge-fw">v${fwVer}</span>
+              </div>
+              <div style="margin-top: 4px;">
+                ${actionTd}
               </div>
             </div>
-            <div>${pulseMobileHTML}</div>
           </div>
-
-          <div class="mobile-dropdown-menu ${isMenuOpen}" id="menu-${id}">
-            <div class="mobile-extra-info">
-              <span><b>Nhiệt độ:</b> <span style="color: var(--accent-orange);"><i class="fa-solid fa-temperature-half"></i> ${tempDisplay}</span></span>
-              <span><b>Điện áp:</b> <span style="color: var(--accent-yellow);"><i class="fa-solid fa-bolt"></i> ${voltDisplay}</span></span>
-            </div>
-            <div class="mobile-extra-info">
-              <span class="mobile-lastseen"><i class="fa-regular fa-clock"></i> LastSeen: ${mobileLastSeenText}</span>
-              <span><b>Tỷ lệ:</b> ${isGateway ? '--' : ratio + 'x'}</span>
-            </div>
-            <div class="mobile-extra-info" style="font-family: monospace;">
-              <span>WAN: ${ipWan}</span>
-              <span>LAN: ${ipLocal}</span>
-            </div>
-            <div class="mobile-extra-info" style="font-family: monospace; font-size: 10px; color: var(--accent-blue);">
-              MAC: ${macAddr}
-            </div>
-            <div style="margin-top: 8px;">
-              ${actionTd}
-            </div>
-          </div>
-        </div>
-      `;
-    });
+        `;
+      });
+    }
 
     mobileGroupHTML += `</div>`;
     mobileContainer.innerHTML += mobileGroupHTML;
