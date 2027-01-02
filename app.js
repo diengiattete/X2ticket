@@ -92,7 +92,19 @@ function applySuggestedGroup(deviceId, groupName) {
     .catch(err => showToast("Lỗi khi gán nhóm: " + err.message, "error"));
 }
 
+function syncTabVisibility() {
+  const admin = isAdminUser();
+  const tabBar = document.getElementById("deviceTabBar");
+  const tabUnassigned = document.getElementById("tabUnassigned");
+  if (tabBar) tabBar.style.display = admin ? "flex" : "none";
+  if (tabUnassigned) tabUnassigned.style.display = admin ? "inline-flex" : "none";
+  if (!admin && activeTab === "UNASSIGNED") {
+    activeTab = "GROUPED";
+  }
+}
+
 function switchDeviceTab(tabName) {
+  syncTabVisibility();
   if (tabName === "UNASSIGNED" && !isAdminUser()) {
     activeTab = "GROUPED";
   } else {
@@ -193,7 +205,6 @@ auth.onAuthStateChanged((user) => {
     const isAdmin = isAdminUser();
     const badgeEl = document.getElementById("userBadge");
     const btnUsersPerm = document.getElementById("btnUsersPerm");
-    const tabUnassigned = document.getElementById("tabUnassigned");
 
     badgeEl.className = isAdmin ? "role-badge" : "role-badge readonly";
     badgeEl.innerHTML = isAdmin
@@ -201,10 +212,7 @@ auth.onAuthStateChanged((user) => {
       : `<i class="fa-solid fa-eye"></i> ${user.email}`;
 
     btnUsersPerm.style.display = isAdmin ? "inline-block" : "none";
-    if (tabUnassigned) tabUnassigned.style.display = isAdmin ? "inline-flex" : "none";
-    if (!isAdmin && activeTab === "UNASSIGNED") {
-      switchDeviceTab("GROUPED");
-    }
+    syncTabVisibility();
 
     fetchUserPermissions(user.email, () => {
       updateMasterPublicIP();
@@ -710,6 +718,7 @@ function buildDeviceRowHtml(id, dev, isUnassignedTab, now, isAdmin) {
 }
 
 function renderDevices() {
+  syncTabVisibility();
   const pcTbody = document.getElementById("pc-table-body");
   const mobileContainer = document.getElementById("mobile-cards-container");
   const filterValue = document.getElementById("groupFilter").value;
