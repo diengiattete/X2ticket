@@ -25,7 +25,6 @@ let latestGatewayFirmwareVer = null;
 let latestNodeFirmwareVer = null;
 let wanToGroupsMap = {};
 
-let activeTab = "GROUPED";
 let openMobileMenus = {};
 let collapsedGroups = {};
 let statusFilterMode = "ALL";
@@ -92,70 +91,70 @@ function applySuggestedGroup(deviceId, groupName) {
     .catch(err => showToast("Lỗi khi gán nhóm: " + err.message, "error"));
 }
 
-function syncTabVisibility() {
-  const admin = isAdminUser();
-  const tabBar = document.getElementById("deviceTabBar");
-  const tabUnassigned = document.getElementById("tabUnassigned");
-  if (tabBar) tabBar.style.display = admin ? "flex" : "none";
-  if (tabUnassigned) tabUnassigned.style.display = admin ? "inline-flex" : "none";
-  if (!admin && activeTab === "UNASSIGNED") {
-    activeTab = "GROUPED";
-  }
-}
+function renderUnassignedSectionInModal() {
+  const listEl = document.getElementById("unassignedDevicesList");
+  const badgeEl = document.getElementById("unassignedBadgeCount");
+  const modalCountEl = document.getElementById("modalUnassignedCount");
+  if (!listEl) return;
 
-function switchDeviceTab(tabName) {
-  syncTabVisibility();
-  if (tabName === "UNASSIGNED" && !isAdminUser()) {
-    activeTab = "GROUPED";
-  } else {
-    activeTab = tabName;
+  if (!globalDeviceData) {
+    if (badgeEl) badgeEl.innerText = "0";
+    if (modalCountEl) modalCountEl.innerText = "0";
+    listEl.innerHTML = `<div style="text-align:center; color:var(--text-muted); padding:10px;">Không có thiết bị nào.</div>`;
+    return;
   }
 
-  const btnGrouped = document.getElementById("tabGrouped");
-  const btnUnassigned = document.getElementById("tabUnassigned");
-  const groupFilterBox = document.getElementById("groupFilterBox");
-  const btnToggleAll = document.getElementById("btnToggleAllGroups");
-  const cardTitle = document.getElementById("cardMainTitle");
-  const pcHead = document.getElementById("pc-table-head");
-
-  if (btnGrouped) btnGrouped.classList.toggle("active", activeTab === "GROUPED");
-  if (btnUnassigned) btnUnassigned.classList.toggle("active", activeTab === "UNASSIGNED");
-
-  const isUnassignedTab = activeTab === "UNASSIGNED";
-  if (groupFilterBox) groupFilterBox.style.display = isUnassignedTab ? "none" : "block";
-  if (btnToggleAll) btnToggleAll.style.display = isUnassignedTab ? "none" : "inline-flex";
-
-  if (cardTitle) {
-    cardTitle.innerHTML = isUnassignedTab
-      ? `<i class="fa-solid fa-folder-open" style="color: var(--accent-yellow);"></i> Thiết bị chưa phân nhóm & gợi ý theo IP WAN`
-      : `<i class="fa-solid fa-server"></i> Theo dõi & quản lý thiết bị`;
+  const unassigned = [];
+  for (let id in globalDeviceData) {
+    const dev = globalDeviceData[id];
+    if (!dev || isExcludedDevice(id, dev)) continue;
+    if (!isExplicitlyGrouped(dev)) {
+      unassigned.push({ id, dev });
+    }
   }
 
-  if (pcHead) {
-    pcHead.innerHTML = isUnassignedTab
-      ? `<tr>
-          <th>Trạng Thái</th>
-          <th>Tên Trạm / Thiết Bị</th>
-          <th>Gợi Ý Nhóm (IP WAN)</th>
-          <th>Thông Số Xung (IN / OUT)</th>
-          <th>Nhiệt Độ / Điện Áp</th>
-          <th>IP WAN / LAN</th>
-          <th>FW / MAC</th>
-          <th style="text-align: right;">Thao Tác</th>
-        </tr>`
-      : `<tr>
-          <th>Trạng Thái</th>
-          <th>Tên Trạm / Thiết Bị</th>
-          <th>Nhóm</th>
-          <th>Thông Số Xung (IN / OUT)</th>
-          <th>Nhiệt Độ / Điện Áp</th>
-          <th>IP WAN / LAN</th>
-          <th>FW / MAC</th>
-          <th style="text-align: right;">Thao Tác</th>
-        </tr>`;
+  unassigned.sort((a, b) => {
+    const nameA = a.dev.custom_name || a.id;
+    const nameB = b.dev.custom_name || b.id;
+    return nameA.localeCompare(nameB, 'vi', { sensitivity: 'base' });
+  });
+
+  if (badgeEl) badgeEl.innerText = String(unassigned.length);
+  if (modalCountEl) modalCountEl.innerText = String(unassigned.length);
+
+  if (unassigned.length === 0) {
+    listEl.innerHTML = `<div style="text-align:center; color:var(--text-muted); padding:10px;">Tất cả thiết bị đã được phân nhóm.</div>`;
+    return;
   }
 
-  renderDevices();
+  listEl.innerHTML = unassigned.map(({ id, dev }) => {
+    const name = dev.custom_name || "Chưa đặt tên";
+    const wan = getDeviceWanIp(dev) || "--";
+    const mac = dev.mac || id;
+    const suggestions = getSuggestedGroupsForDevice(dev);
+    const safeName = (dev.custom_name || "").replace(/'/g, "\\'");
+
+    const suggestHtml = suggestions.length > 0
+      ? suggestions.map(g => {
+          const safeG = g.replace(/'/g, "\\'");
+          return `<span class="suggest-chip"><i class="fa-solid fa-lightbulb"></i> <b>${g}</b> <button type="button" class="btn-apply-suggest" onclick="applySuggestedGroup('${id}', '${safeG}')">Áp dụng</button></span>`;
+        }).join("")
+      : `<span style="color:var(--text-muted); font-size:11px;">Không có gợi ý IP WAN</span>`;
+
+    return `
+      <div class="unassigned-item">
+        <div class="unassigned-meta">
+          <div><b>${name}</b> <span style="color:var(--accent-blue); font-family:monospace; font-size:11px;">(${id})</span></div>
+          <div class="unassigned-sub">WAN: ${wan} | MAC: ${mac}</div>
+          <div class="suggest-box" style="margin-top:3px;">${suggestHtml}</div>
+        </div>
+        <div class="action-group">
+          <button type="button" class="btn-edit" onclick="openEditModal('${id}', '${safeName}', '')"><i class="fa-solid fa-pen"></i> Sửa</button>
+          <button type="button" class="btn-delete" onclick="deleteDevice('${id}', '${name}')"><i class="fa-solid fa-trash-can"></i> Xóa</button>
+        </div>
+      </div>
+    `;
+  }).join("");
 }
 
 function showToast(message, type = "info") {
@@ -211,8 +210,7 @@ auth.onAuthStateChanged((user) => {
       ? `<i class="fa-solid fa-user-shield"></i> ${user.email} (ADMIN)`
       : `<i class="fa-solid fa-eye"></i> ${user.email}`;
 
-    btnUsersPerm.style.display = isAdmin ? "inline-block" : "none";
-    syncTabVisibility();
+    btnUsersPerm.style.display = isAdmin ? "inline-flex" : "none";
 
     fetchUserPermissions(user.email, () => {
       updateMasterPublicIP();
@@ -462,6 +460,7 @@ function listenToDatabase() {
     computeLatestFirmwares(globalDeviceData);
     if (globalDeviceData) updateGroupDropdown(globalDeviceData);
     renderDevices();
+    renderUnassignedSectionInModal();
   }, (error) => showToast("Lỗi truy cập dữ liệu: " + error.message, "error"));
 
   if (!window.__fcTickTimer) {
@@ -514,231 +513,20 @@ function updateKpiBar(devicesList, now) {
   if (elErr) elErr.innerText = errCount;
 }
 
-function buildDeviceRowHtml(id, dev, isUnassignedTab, now, isAdmin) {
-  let isGateway = isGatewayDevice(id, dev);
-  let topCodeHtml = "";
-  let customName = dev.custom_name || (isGateway ? "Gateway Trung Tâm" : "Chưa đặt tên");
-
-  if (isGateway) {
-    topCodeHtml = `<span class="device-esp-id" style="color: var(--accent-orange);"><i class="fa-solid fa-network-wired"></i> GATEWAY SYSTEM</span>`;
-  } else {
-    let cleanId = id.replace(/^ESP_/, '');
-    topCodeHtml = `<span class="device-esp-id"><i class="fa-solid fa-microchip"></i> ESP_${cleanId}</span>`;
-  }
-
-  let macAddr = dev.mac || id;
-  let fwVer = dev.firmware || "1.0.0";
-  let targetLatestFw = isGateway ? latestGatewayFirmwareVer : latestNodeFirmwareVer;
-  let isOutdatedFw = targetLatestFw && fwVer !== "1.0.0" && compareSemver(fwVer, targetLatestFw) < 0;
-  let fwClass = isOutdatedFw ? "badge-fw outdated" : "badge-fw";
-  let fwTitle = isOutdatedFw && targetLatestFw
-    ? `Bản mới nhất (${isGateway ? 'Gateway' : 'ESP'}): v${targetLatestFw}`
-    : "";
-
-  let ipWan = dev.ip_wan || dev.ip || "--";
-  let ipLocal = dev.ip_local || "--";
-
-  let lastSeenTime = dev.last_seen ? Number(dev.last_seen) : 0;
-  let timeDiffSec = Math.floor((now - lastSeenTime) / 1000);
-  let mobileLastSeenText = formatWithoutYear(lastSeenTime);
-
-  let isOnline = (dev.status === "ONLINE") && (timeDiffSec <= 60) && (lastSeenTime > 0);
-  deviceOnlineState[id] = isOnline;
-
-  let inCnt = dev.input_count ?? 0;
-  let outCnt = dev.output_count ?? 0;
-  let ratio = dev.ratio !== undefined ? parseFloat(dev.ratio) : 0.0;
-
-  let tempVal = dev.temperature ?? dev.temp;
-  let tempDisplay = tempVal !== undefined ? `${parseFloat(tempVal).toFixed(1)} °C` : "--";
-  let voltVal = dev.voltage ?? dev.vcc;
-  let voltDisplay = voltVal !== undefined ? `${parseFloat(voltVal).toFixed(2)} V` : "--";
-
-  let isRatioError = (inCnt > 0) && (ratio < 1.95 || ratio > 2.05);
-  let hasAlert = !isOnline || isRatioError;
-
-  let isBlinking = lastSeenTracker[id] && (now < lastSeenTracker[id].blinkUntil);
-  let dotClass = isBlinking ? "dot-blinking" : "";
-
-  let statusHTML = "";
-  let statusMobileHTML = "";
-
-  if (isOnline) {
-    statusHTML = `<span class="status-badge status-online"><i class="fa-solid fa-circle live-dot-${id} ${dotClass}" style="font-size:6px;"></i> ONLINE</span>`;
-    statusMobileHTML = `<span class="status-online-dot"><i class="fa-solid fa-circle live-dot-${id} ${dotClass}" style="font-size:6px; color: var(--accent-green);"></i></span>`;
-  } else {
-    let lastSeenStr = formatWithoutYear(lastSeenTime);
-    statusHTML = `
-      <span class="status-badge status-offline"><i class="fa-solid fa-circle-xmark" style="font-size:8px;"></i> OFFLINE</span>
-      <span class="info-sub" style="color: var(--accent-red);">${lastSeenStr}</span>
-    `;
-    statusMobileHTML = `<span class="status-offline-dot" title="Offline: ${lastSeenStr}"><i class="fa-solid fa-circle" style="font-size:6px; color: var(--accent-red);"></i></span>`;
-  }
-
-  let pulseColumnHTML = "";
-  let pulseMobileHTML = "";
-  if (isGateway) {
-    pulseColumnHTML = `<span style="color: var(--text-muted); font-size: 11px;"><i class="fa-solid fa-server"></i> Điều phối trung tâm</span>`;
-    pulseMobileHTML = `<span style="color: var(--text-muted); font-size: 11px;">Điều phối trung tâm</span>`;
-  } else {
-    let pulseContainerClass = isRatioError ? "pulse-container-error" : "pulse-container-normal";
-
-    pulseColumnHTML = `
-      <div class="${pulseContainerClass}">
-        IN: <span class="pulse-counter pulse-in">${inCnt}</span> |
-        OUT: <span class="pulse-counter pulse-out">${outCnt}</span>
-      </div>
-    `;
-
-    let mobilePulseStyle = isRatioError
-      ? "background: rgba(248, 113, 113, 0.2); border: 1px solid var(--accent-red); color: var(--accent-red);"
-      : "background: rgba(15, 23, 42, 0.6); border: 1px solid var(--border-color);";
-
-    pulseMobileHTML = `
-      <div style="${mobilePulseStyle} padding: 4px 7px; border-radius: 7px; font-family: monospace; font-size: 11px; font-weight: 700; white-space: nowrap;">
-        <span style="color: #60a5fa;">IN:${inCnt}</span> | <span style="color: #f43f5e;">OUT:${outCnt}</span> | <span style="color: var(--accent-green);">v${fwVer}</span>
-      </div>
-    `;
-  }
-
-  let groupOrSuggestionHtml = "";
-  let mobileSuggestionHtml = "";
-  let rawGroupVal = (dev.group || "").trim();
-
-  if (isUnassignedTab) {
-    const suggestions = getSuggestedGroupsForDevice(dev);
-    if (suggestions.length > 0) {
-      groupOrSuggestionHtml = `<div class="suggest-box">${suggestions.map(g => {
-        const safeG = g.replace(/'/g, "\\'");
-        return `<span class="suggest-chip"><i class="fa-solid fa-lightbulb"></i> <b>${g}</b> <button type="button" class="btn-apply-suggest" onclick="applySuggestedGroup('${id}', '${safeG}')">Áp dụng</button></span>`;
-      }).join("")}</div>`;
-
-      mobileSuggestionHtml = `<div class="mobile-extra-info" style="flex-direction:column; align-items:flex-start; gap:3px;">${suggestions.map(g => {
-        const safeG = g.replace(/'/g, "\\'");
-        return `<span class="suggest-chip"><i class="fa-solid fa-lightbulb"></i> Gợi ý: <b>${g}</b> <button type="button" class="btn-apply-suggest" onclick="applySuggestedGroup('${id}', '${safeG}')">Áp dụng</button></span>`;
-      }).join("")}</div>`;
-    } else {
-      groupOrSuggestionHtml = `<span style="color: var(--text-muted); font-size: 11px;">Không có gợi ý IP WAN</span>`;
-      mobileSuggestionHtml = `<div class="mobile-extra-info"><span>Gợi ý IP WAN: Không có</span></div>`;
-    }
-  } else {
-    let displayGroup = rawGroupVal || "Chưa Phân Nhóm";
-    groupOrSuggestionHtml = `<span class="badge-group">${displayGroup}</span>`;
-  }
-
-  let safeCustomName = (dev.custom_name || "").replace(/'/g, "\\'");
-  let safeGroupForModal = rawGroupVal.replace(/'/g, "\\'");
-  let actionTd = `
-    <div class="action-group">
-      ${isGateway && isAdmin ? `<button class="btn-restart" onclick="restartSpecificMaster('${id}', '${safeCustomName}')"><i class="fa-solid fa-power-off"></i> Restart</button>` : ''}
-      ${!isGateway ? `<button class="btn-log" onclick="viewHourlyLog('${id}')"><i class="fa-solid fa-clock-rotate-left"></i> Nhật Ký</button>` : ''}
-      ${isAdmin ? `
-        <button class="btn-edit" onclick="openEditModal('${id}', '${safeCustomName}', '${safeGroupForModal}')"><i class="fa-solid fa-pen"></i> Sửa</button>
-        <button class="btn-delete" onclick="deleteDevice('${id}', '${customName}')"><i class="fa-solid fa-trash-can"></i> Xóa</button>
-      ` : ''}
-    </div>
-  `;
-
-  let isMenuOpen = openMobileMenus[id] ? "active" : "";
-  let cardBgStyle = openMobileMenus[id] ? "background: rgba(56, 189, 248, 0.08);" : "";
-  let rowAlertClass = hasAlert ? "row-alert" : "";
-  let cardAlertClass = hasAlert ? "card-alert" : "";
-
-  const pcRow = `
-    <tr class="${rowAlertClass}">
-      <td>${statusHTML}</td>
-      <td>
-        <div class="device-name-container">
-          ${topCodeHtml}
-          <span class="device-custom-name">${customName}</span>
-        </div>
-      </td>
-      <td>${groupOrSuggestionHtml}</td>
-      <td>${pulseColumnHTML}</td>
-      <td>
-        <div class="env-box">
-          <div class="env-item"><i class="fa-solid fa-temperature-half" style="color: var(--accent-orange);"></i> <b>${tempDisplay}</b></div>
-          <div class="env-item"><i class="fa-solid fa-bolt" style="color: var(--accent-yellow);"></i> <b>${voltDisplay}</b></div>
-        </div>
-      </td>
-      <td>
-        <div class="ip-box">
-          <div><i class="fa-solid fa-globe" style="color: var(--accent-blue);"></i> WAN: <b>${ipWan}</b></div>
-          <div style="color: var(--text-muted);"><i class="fa-solid fa-network-wired"></i> LAN: ${ipLocal}</div>
-        </div>
-      </td>
-      <td>
-        <div class="fw-mac-box">
-          <span class="${fwClass}" title="${fwTitle}">v${fwVer}</span>
-          <span class="badge-mac">${macAddr}</span>
-        </div>
-      </td>
-      <td style="text-align: right;">${actionTd}</td>
-    </tr>
-  `;
-
-  const mobileCard = `
-    <div class="device-mobile-card ${cardAlertClass}" id="row-${id}" style="${cardBgStyle}">
-      <div class="mobile-card-main" onclick="toggleMobileMenu('${id}')">
-        <div style="display: flex; align-items: center; gap: 6px;">
-          ${statusMobileHTML}
-          <div class="device-name-container">
-            ${topCodeHtml}
-            <span class="device-custom-name" style="font-size: 12px;">${customName} <i class="fa-solid fa-chevron-down" style="font-size: 9px; opacity: 0.5;"></i></span>
-          </div>
-        </div>
-        <div>${pulseMobileHTML}</div>
-      </div>
-
-      <div class="mobile-dropdown-menu ${isMenuOpen}" id="menu-${id}">
-        ${mobileSuggestionHtml}
-        <div class="mobile-extra-info">
-          <span><b>Nhiệt độ:</b> <span style="color: var(--accent-orange);"><i class="fa-solid fa-temperature-half"></i> ${tempDisplay}</span></span>
-          <span><b>Điện áp:</b> <span style="color: var(--accent-yellow);"><i class="fa-solid fa-bolt"></i> ${voltDisplay}</span></span>
-        </div>
-        <div class="mobile-extra-info">
-          <span class="mobile-lastseen"><i class="fa-regular fa-clock"></i> LastSeen: ${mobileLastSeenText}</span>
-          <span><b>FW:</b> <span class="${fwClass}" title="${fwTitle}">v${fwVer}</span></span>
-        </div>
-        <div class="mobile-extra-info" style="font-family: monospace;">
-          <span>WAN: ${ipWan}</span>
-          <span>LAN: ${ipLocal}</span>
-        </div>
-        <div class="mobile-extra-info" style="font-family: monospace; font-size: 10px; color: var(--accent-blue);">
-          MAC: ${macAddr}
-        </div>
-        <div style="margin-top: 4px;">
-          ${actionTd}
-        </div>
-      </div>
-    </div>
-  `;
-
-  return { pcRow, mobileCard };
-}
-
 function renderDevices() {
-  syncTabVisibility();
   const pcTbody = document.getElementById("pc-table-body");
   const mobileContainer = document.getElementById("mobile-cards-container");
   const filterValue = document.getElementById("groupFilter").value;
   const searchVal = (document.getElementById("deviceSearch")?.value || "").trim().toLowerCase();
   const isAdmin = isAdminUser();
 
-  if (activeTab === "UNASSIGNED" && !isAdmin) {
-    activeTab = "GROUPED";
-  }
-  const isUnassignedTab = activeTab === "UNASSIGNED";
-
   pcTbody.innerHTML = "";
   mobileContainer.innerHTML = "";
 
   if (!globalDeviceData) {
     updateKpiBar([], Date.now());
-    const tabGroupedCount = document.getElementById("tabGroupedCount");
-    const tabUnassignedCount = document.getElementById("tabUnassignedCount");
-    if (tabGroupedCount) tabGroupedCount.innerText = "0";
-    if (tabUnassignedCount) tabUnassignedCount.innerText = "0";
+    const badgeEl = document.getElementById("unassignedBadgeCount");
+    if (badgeEl) badgeEl.innerText = "0";
     pcTbody.innerHTML = `<tr><td colspan="8" style="text-align:center; color: var(--text-muted); padding:24px;">Chưa có thiết bị nào trong cơ sở dữ liệu.</td></tr>`;
     mobileContainer.innerHTML = `<div style="text-align:center; color: var(--text-muted); padding: 24px;">Chưa có thiết bị nào trong cơ sở dữ liệu.</div>`;
     return;
@@ -746,7 +534,7 @@ function renderDevices() {
 
   const now = Date.now();
   let groupedPermitted = [];
-  let unassignedAll = [];
+  let unassignedCount = 0;
 
   for (let id in globalDeviceData) {
     let dev = globalDeviceData[id];
@@ -757,21 +545,20 @@ function renderDevices() {
         groupedPermitted.push({ id, dev, devGroup });
       }
     } else {
-      unassignedAll.push({ id, dev, devGroup: "Chưa Phân Nhóm" });
+      unassignedCount++;
     }
   }
 
-  const tabGroupedCount = document.getElementById("tabGroupedCount");
-  const tabUnassignedCount = document.getElementById("tabUnassignedCount");
-  if (tabGroupedCount) tabGroupedCount.innerText = String(groupedPermitted.length);
-  if (tabUnassignedCount) tabUnassignedCount.innerText = String(unassignedAll.length);
+  const badgeEl = document.getElementById("unassignedBadgeCount");
+  if (badgeEl) badgeEl.innerText = String(unassignedCount);
 
-  const activePool = isUnassignedTab ? unassignedAll : groupedPermitted;
-  updateKpiBar(activePool, now);
+  updateKpiBar(groupedPermitted, now);
 
-  let filteredItems = [];
-  activePool.forEach(({ id, dev, devGroup }) => {
-    if (!isUnassignedTab && filterValue !== "ALL" && devGroup !== filterValue) return;
+  let totalCount = 0;
+  let groupsMap = {};
+
+  groupedPermitted.forEach(({ id, dev, devGroup }) => {
+    if (filterValue !== "ALL" && devGroup !== filterValue) return;
 
     let lastSeenTime = dev.last_seen ? Number(dev.last_seen) : 0;
     let timeDiffSec = Math.floor((now - lastSeenTime) / 1000);
@@ -785,7 +572,6 @@ function renderDevices() {
     if (statusFilterMode === "ERROR" && !isRatioError) return;
 
     if (searchVal) {
-      const suggestionsText = isUnassignedTab ? getSuggestedGroupsForDevice(dev).join(" ") : "";
       const hay = [
         id,
         dev.custom_name || "",
@@ -793,48 +579,23 @@ function renderDevices() {
         dev.ip_wan || "",
         dev.ip || "",
         dev.ip_local || "",
-        devGroup,
-        suggestionsText
+        devGroup
       ].join(" ").toLowerCase();
       if (!hay.includes(searchVal)) return;
     }
 
-    filteredItems.push({ id, dev, devGroup });
-  });
-
-  if (filteredItems.length === 0) {
-    pcTbody.innerHTML = `<tr><td colspan="8" style="text-align:center; color: var(--text-muted); padding:24px;">Không tìm thấy thiết bị phù hợp.</td></tr>`;
-    mobileContainer.innerHTML = `<div style="text-align:center; color: var(--text-muted); padding: 24px;">Không tìm thấy thiết bị phù hợp.</div>`;
-    return;
-  }
-
-  if (isUnassignedTab) {
-    filteredItems.sort((a, b) => {
-      let isGatewayA = isGatewayDevice(a.id, a.dev);
-      let isGatewayB = isGatewayDevice(b.id, b.dev);
-      let nameA = a.dev.custom_name || (isGatewayA ? "Gateway Trung Tâm" : a.id);
-      let nameB = b.dev.custom_name || (isGatewayB ? "Gateway Trung Tâm" : b.id);
-      return nameA.localeCompare(nameB, 'vi', { sensitivity: 'base' });
-    });
-
-    let mobileHtml = `<div class="mobile-group-section">`;
-    filteredItems.forEach(({ id, dev }) => {
-      const { pcRow, mobileCard } = buildDeviceRowHtml(id, dev, true, now, isAdmin);
-      pcTbody.innerHTML += pcRow;
-      mobileHtml += mobileCard;
-    });
-    mobileHtml += `</div>`;
-    mobileContainer.innerHTML = mobileHtml;
-    return;
-  }
-
-  let groupsMap = {};
-  filteredItems.forEach(({ id, dev, devGroup }) => {
     if (!groupsMap[devGroup]) {
       groupsMap[devGroup] = [];
     }
     groupsMap[devGroup].push({ id, dev });
+    totalCount++;
   });
+
+  if (totalCount === 0) {
+    pcTbody.innerHTML = `<tr><td colspan="8" style="text-align:center; color: var(--text-muted); padding:24px;">Không tìm thấy thiết bị phù hợp.</td></tr>`;
+    mobileContainer.innerHTML = `<div style="text-align:center; color: var(--text-muted); padding: 24px;">Không tìm thấy thiết bị phù hợp.</div>`;
+    return;
+  }
 
   let sortedGroups = Object.keys(groupsMap).sort((a, b) => a.localeCompare(b));
 
@@ -879,9 +640,180 @@ function renderDevices() {
 
     if (!isCollapsed) {
       groupsMap[devGroup].forEach(item => {
-        const { pcRow, mobileCard } = buildDeviceRowHtml(item.id, item.dev, false, now, isAdmin);
-        pcTbody.innerHTML += pcRow;
-        mobileGroupHTML += mobileCard;
+        let id = item.id;
+        let dev = item.dev;
+
+        let isGateway = isGatewayDevice(id, dev);
+        let topCodeHtml = "";
+        let customName = dev.custom_name || (isGateway ? "Gateway Trung Tâm" : "Chưa đặt tên");
+
+        if (isGateway) {
+          topCodeHtml = `<span class="device-esp-id" style="color: var(--accent-orange);"><i class="fa-solid fa-network-wired"></i> GATEWAY SYSTEM</span>`;
+        } else {
+          let cleanId = id.replace(/^ESP_/, '');
+          topCodeHtml = `<span class="device-esp-id"><i class="fa-solid fa-microchip"></i> ESP_${cleanId}</span>`;
+        }
+
+        let macAddr = dev.mac || id;
+        let fwVer = dev.firmware || "1.0.0";
+        let targetLatestFw = isGateway ? latestGatewayFirmwareVer : latestNodeFirmwareVer;
+        let isOutdatedFw = targetLatestFw && fwVer !== "1.0.0" && compareSemver(fwVer, targetLatestFw) < 0;
+        let fwClass = isOutdatedFw ? "badge-fw outdated" : "badge-fw";
+        let fwTitle = isOutdatedFw && targetLatestFw
+          ? `Bản mới nhất (${isGateway ? 'Gateway' : 'ESP'}): v${targetLatestFw}`
+          : "";
+
+        let ipWan = dev.ip_wan || dev.ip || "--";
+        let ipLocal = dev.ip_local || "--";
+
+        let lastSeenTime = dev.last_seen ? Number(dev.last_seen) : 0;
+        let timeDiffSec = Math.floor((now - lastSeenTime) / 1000);
+        let mobileLastSeenText = formatWithoutYear(lastSeenTime);
+
+        let isOnline = (dev.status === "ONLINE") && (timeDiffSec <= 60) && (lastSeenTime > 0);
+        deviceOnlineState[id] = isOnline;
+
+        let inCnt = dev.input_count ?? 0;
+        let outCnt = dev.output_count ?? 0;
+        let ratio = dev.ratio !== undefined ? parseFloat(dev.ratio) : 0.0;
+
+        let tempVal = dev.temperature ?? dev.temp;
+        let tempDisplay = tempVal !== undefined ? `${parseFloat(tempVal).toFixed(1)} °C` : "--";
+        let voltVal = dev.voltage ?? dev.vcc;
+        let voltDisplay = voltVal !== undefined ? `${parseFloat(voltVal).toFixed(2)} V` : "--";
+
+        let isRatioError = (inCnt > 0) && (ratio < 1.95 || ratio > 2.05);
+        let hasAlert = !isOnline || isRatioError;
+
+        let isBlinking = lastSeenTracker[id] && (now < lastSeenTracker[id].blinkUntil);
+        let dotClass = isBlinking ? "dot-blinking" : "";
+
+        let statusHTML = "";
+        let statusMobileHTML = "";
+
+        if (isOnline) {
+          statusHTML = `<span class="status-badge status-online"><i class="fa-solid fa-circle live-dot-${id} ${dotClass}" style="font-size:6px;"></i> ONLINE</span>`;
+          statusMobileHTML = `<span class="status-online-dot"><i class="fa-solid fa-circle live-dot-${id} ${dotClass}" style="font-size:6px; color: var(--accent-green);"></i></span>`;
+        } else {
+          let lastSeenStr = formatWithoutYear(lastSeenTime);
+          statusHTML = `
+            <span class="status-badge status-offline"><i class="fa-solid fa-circle-xmark" style="font-size:8px;"></i> OFFLINE</span>
+            <span class="info-sub" style="color: var(--accent-red);">${lastSeenStr}</span>
+          `;
+          statusMobileHTML = `<span class="status-offline-dot" title="Offline: ${lastSeenStr}"><i class="fa-solid fa-circle" style="font-size:6px; color: var(--accent-red);"></i></span>`;
+        }
+
+        let pulseColumnHTML = "";
+        let pulseMobileHTML = "";
+        if (isGateway) {
+          pulseColumnHTML = `<span style="color: var(--text-muted); font-size: 11px;"><i class="fa-solid fa-server"></i> Điều phối trung tâm</span>`;
+          pulseMobileHTML = `<span style="color: var(--text-muted); font-size: 11px;">Điều phối trung tâm</span>`;
+        } else {
+          let pulseContainerClass = isRatioError ? "pulse-container-error" : "pulse-container-normal";
+
+          pulseColumnHTML = `
+            <div class="${pulseContainerClass}">
+              IN: <span class="pulse-counter pulse-in">${inCnt}</span> |
+              OUT: <span class="pulse-counter pulse-out">${outCnt}</span>
+            </div>
+          `;
+
+          let mobilePulseStyle = isRatioError
+            ? "background: rgba(248, 113, 113, 0.2); border: 1px solid var(--accent-red); color: var(--accent-red);"
+            : "background: rgba(15, 23, 42, 0.6); border: 1px solid var(--border-color);";
+
+          pulseMobileHTML = `
+            <div style="${mobilePulseStyle} padding: 4px 7px; border-radius: 7px; font-family: monospace; font-size: 11px; font-weight: 700; white-space: nowrap;">
+              <span style="color: #60a5fa;">IN:${inCnt}</span> | <span style="color: #f43f5e;">OUT:${outCnt}</span> | <span style="color: var(--accent-green);">v${fwVer}</span>
+            </div>
+          `;
+        }
+
+        let safeCustomName = (dev.custom_name || "").replace(/'/g, "\\'");
+        let actionTd = `
+          <div class="action-group">
+            ${isGateway && isAdmin ? `<button class="btn-restart" onclick="restartSpecificMaster('${id}', '${safeCustomName}')"><i class="fa-solid fa-power-off"></i> Restart</button>` : ''}
+            ${!isGateway ? `<button class="btn-log" onclick="viewHourlyLog('${id}')"><i class="fa-solid fa-clock-rotate-left"></i> Nhật Ký</button>` : ''}
+            ${isAdmin ? `
+              <button class="btn-edit" onclick="openEditModal('${id}', '${safeCustomName}', '${devGroup}')"><i class="fa-solid fa-pen"></i> Sửa</button>
+              <button class="btn-delete" onclick="deleteDevice('${id}', '${customName}')"><i class="fa-solid fa-trash-can"></i> Xóa</button>
+            ` : ''}
+          </div>
+        `;
+
+        let isMenuOpen = openMobileMenus[id] ? "active" : "";
+        let cardBgStyle = openMobileMenus[id] ? "background: rgba(56, 189, 248, 0.08);" : "";
+        let rowAlertClass = hasAlert ? "row-alert" : "";
+        let cardAlertClass = hasAlert ? "card-alert" : "";
+
+        pcTbody.innerHTML += `
+          <tr class="${rowAlertClass}">
+            <td>${statusHTML}</td>
+            <td>
+              <div class="device-name-container">
+                ${topCodeHtml}
+                <span class="device-custom-name">${customName}</span>
+              </div>
+            </td>
+            <td><span class="badge-group">${devGroup}</span></td>
+            <td>${pulseColumnHTML}</td>
+            <td>
+              <div class="env-box">
+                <div class="env-item"><i class="fa-solid fa-temperature-half" style="color: var(--accent-orange);"></i> <b>${tempDisplay}</b></div>
+                <div class="env-item"><i class="fa-solid fa-bolt" style="color: var(--accent-yellow);"></i> <b>${voltDisplay}</b></div>
+              </div>
+            </td>
+            <td>
+              <div class="ip-box">
+                <div><i class="fa-solid fa-globe" style="color: var(--accent-blue);"></i> WAN: <b>${ipWan}</b></div>
+                <div style="color: var(--text-muted);"><i class="fa-solid fa-network-wired"></i> LAN: ${ipLocal}</div>
+              </div>
+            </td>
+            <td>
+              <div class="fw-mac-box">
+                <span class="${fwClass}" title="${fwTitle}">v${fwVer}</span>
+                <span class="badge-mac">${macAddr}</span>
+              </div>
+            </td>
+            <td style="text-align: right;">${actionTd}</td>
+          </tr>
+        `;
+
+        mobileGroupHTML += `
+          <div class="device-mobile-card ${cardAlertClass}" id="row-${id}" style="${cardBgStyle}">
+            <div class="mobile-card-main" onclick="toggleMobileMenu('${id}')">
+              <div style="display: flex; align-items: center; gap: 6px;">
+                ${statusMobileHTML}
+                <div class="device-name-container">
+                  ${topCodeHtml}
+                  <span class="device-custom-name" style="font-size: 12px;">${customName} <i class="fa-solid fa-chevron-down" style="font-size: 9px; opacity: 0.5;"></i></span>
+                </div>
+              </div>
+              <div>${pulseMobileHTML}</div>
+            </div>
+
+            <div class="mobile-dropdown-menu ${isMenuOpen}" id="menu-${id}">
+              <div class="mobile-extra-info">
+                <span><b>Nhiệt độ:</b> <span style="color: var(--accent-orange);"><i class="fa-solid fa-temperature-half"></i> ${tempDisplay}</span></span>
+                <span><b>Điện áp:</b> <span style="color: var(--accent-yellow);"><i class="fa-solid fa-bolt"></i> ${voltDisplay}</span></span>
+              </div>
+              <div class="mobile-extra-info">
+                <span class="mobile-lastseen"><i class="fa-regular fa-clock"></i> LastSeen: ${mobileLastSeenText}</span>
+                <span><b>FW:</b> <span class="${fwClass}" title="${fwTitle}">v${fwVer}</span></span>
+              </div>
+              <div class="mobile-extra-info" style="font-family: monospace;">
+                <span>WAN: ${ipWan}</span>
+                <span>LAN: ${ipLocal}</span>
+              </div>
+              <div class="mobile-extra-info" style="font-family: monospace; font-size: 10px; color: var(--accent-blue);">
+                MAC: ${macAddr}
+              </div>
+              <div style="margin-top: 4px;">
+                ${actionTd}
+              </div>
+            </div>
+          </div>
+        `;
       });
     }
 
@@ -942,6 +874,7 @@ function openUsersModal() {
   if (!isAdminUser()) return;
   document.getElementById("usersModal").style.display = "flex";
   loadUserPermissionsList();
+  renderUnassignedSectionInModal();
 }
 
 function loadUserPermissionsList() {
