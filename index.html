@@ -68,7 +68,7 @@
 
     .app-version-badge { padding: 2px 7px; border-radius: 5px; font-size: 10px; font-weight: 700; background: rgba(148, 163, 184, 0.1); color: var(--accent-blue); border: 1px solid rgba(56, 189, 248, 0.25); font-family: monospace; width: fit-content; }
 
-    .tab-bar { display: flex; align-items: center; gap: 8px; margin-bottom: 12px; flex-wrap: wrap; }
+    .tab-bar { display: none; align-items: center; gap: 8px; margin-bottom: 12px; flex-wrap: wrap; }
     .tab-btn {
       background: rgba(15, 23, 42, 0.65);
       color: var(--text-muted);
@@ -380,7 +380,7 @@
       <span class="vietnam-flag-logo" title="Cờ Việt Nam"></span>
       <div class="brand-stack">
         <h1>FUNCHOMPER</h1>
-        <span class="app-version-badge">v3.9.1 by Tech Trung</span>
+        <span class="app-version-badge">v3.9.2 by Tech Trung</span>
       </div>
     </div>
     <div class="nav-controls">
@@ -390,7 +390,7 @@
     </div>
   </div>
 
-  <div class="tab-bar">
+  <div class="tab-bar" id="deviceTabBar">
     <button type="button" class="tab-btn active" id="tabGrouped" onclick="switchDeviceTab('GROUPED')">
       <i class="fa-solid fa-layer-group"></i> Đã Phân Nhóm <span class="tab-count" id="tabGroupedCount">0</span>
     </button>
