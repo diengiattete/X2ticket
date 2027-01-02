@@ -22,7 +22,7 @@ let currentLogLimit = 50;
 let lastSeenTracker = {};
 
 let openMobileMenus = {};
-let collapsedGroups = {}; // Mặc định undefined/false => tất cả nhóm đều xổ ra
+let collapsedGroups = {};
 
 function encodeEmail(email) {
   return email.replace(/\./g, '_dot_').replace(/@/g, '_at_');
@@ -134,6 +134,9 @@ function restartSpecificMaster(deviceId, deviceDisplayName) {
           <button id="btnChoiceUpdate" style="background: #3b82f6; color: white; border: none; padding: 10px 15px; border-radius: 6px; font-weight: bold; cursor: pointer; display: flex; align-items: center; justify-content: center; gap: 8px; font-size: 14px;">
             <i class="fa-solid fa-cloud-arrow-down"></i> Cập nhật OTA (Update)
           </button>
+          <button id="btnChoiceViewLog" style="background: #10b981; color: white; border: none; padding: 10px 15px; border-radius: 6px; font-weight: bold; cursor: pointer; display: flex; align-items: center; justify-content: center; gap: 8px; font-size: 14px;">
+            <i class="fa-solid fa-clock-rotate-left"></i> Xem Nhật Ký
+          </button>
           <button id="btnChoiceCancel" style="background: transparent; color: var(--text-muted, #94a3b8); border: 1px solid var(--border-color, #334155); padding: 8px 15px; border-radius: 6px; cursor: pointer; margin-top: 5px; font-size: 13px;">
             Hủy bỏ
           </button>
@@ -152,6 +155,11 @@ function restartSpecificMaster(deviceId, deviceDisplayName) {
   document.getElementById("btnChoiceUpdate").onclick = function() {
     document.getElementById("actionChoiceModal").remove();
     sendMasterCommand(deviceId, "update");
+  };
+
+  document.getElementById("btnChoiceViewLog").onclick = function() {
+    document.getElementById("actionChoiceModal").remove();
+    viewHourlyLog(deviceId);
   };
 
   document.getElementById("btnChoiceCancel").onclick = function() {
@@ -228,7 +236,7 @@ function renderDevices() {
   mobileContainer.innerHTML = "";
 
   if (!globalDeviceData) {
-    pcTbody.innerHTML = `<tr><td colspan="7" style="text-align:center; color: var(--text-muted); padding:24px;">Chưa có thiết bị nào trong cơ sở dữ liệu.</td></tr>`;
+    pcTbody.innerHTML = `<tr><td colspan="8" style="text-align:center; color: var(--text-muted); padding:24px;">Chưa có thiết bị nào trong cơ sở dữ liệu.</td></tr>`;
     mobileContainer.innerHTML = `<div style="text-align:center; color: var(--text-muted); padding: 24px;">Chưa có thiết bị nào trong cơ sở dữ liệu.</div>`;
     return;
   }
@@ -257,7 +265,7 @@ function renderDevices() {
   }
 
   if (totalCount === 0) {
-    pcTbody.innerHTML = `<tr><td colspan="7" style="text-align:center; color: var(--text-muted); padding:24px;">Không tìm thấy thiết bị phù hợp.</td></tr>`;
+    pcTbody.innerHTML = `<tr><td colspan="8" style="text-align:center; color: var(--text-muted); padding:24px;">Không tìm thấy thiết bị phù hợp.</td></tr>`;
     mobileContainer.innerHTML = `<div style="text-align:center; color: var(--text-muted); padding: 24px;">Không tìm thấy thiết bị phù hợp.</div>`;
     return;
   }
@@ -279,15 +287,14 @@ function renderDevices() {
       return nameA.localeCompare(nameB, 'vi', { sensitivity: 'base' });
     });
 
-    const isCollapsed = !!collapsedGroups[devGroup]; // Mặc định false => xổ ra
+    const isCollapsed = !!collapsedGroups[devGroup];
     const safeGroupKey = encodeURIComponent(devGroup);
     const toggleIcon = isCollapsed ? "fa-chevron-down" : "fa-chevron-up";
     const toggleText = isCollapsed ? "Xổ ra" : "Thu gọn";
 
-    // 1. Header nhóm trên PC có nút Thu gọn / Xổ ra
     pcTbody.innerHTML += `
       <tr class="group-header-row">
-        <td colspan="7" style="font-weight: 700; color: var(--accent-blue); font-size: 13px;">
+        <td colspan="8" style="font-weight: 700; color: var(--accent-blue); font-size: 13px;">
           <div class="group-header-flex">
             <span><i class="fa-solid fa-layer-group" style="margin-right: 6px;"></i> NHÓM: ${devGroup} <span style="font-weight: 400; color: var(--text-muted); font-size: 11px;">(${groupsMap[devGroup].length} thiết bị)</span></span>
             <button type="button" class="btn-toggle-group" onclick="toggleGroupCollapse(decodeURIComponent('${safeGroupKey}'))">
@@ -298,7 +305,6 @@ function renderDevices() {
       </tr>
     `;
 
-    // 2. Header nhóm trên Mobile có nút Thu gọn / Xổ ra
     let mobileGroupHTML = `
       <div class="mobile-group-section">
         <div class="mobile-group-header-card">
@@ -340,7 +346,6 @@ function renderDevices() {
         let inCnt = dev.input_count ?? 0;
         let outCnt = dev.output_count ?? 0;
         let ratio = dev.ratio !== undefined ? parseFloat(dev.ratio) : 0.0;
-        let pulseUs = dev.pulse_width_us ?? "--";
 
         let tempVal = dev.temperature ?? dev.temp;
         let tempDisplay = tempVal !== undefined ? `${parseFloat(tempVal).toFixed(1)} °C` : "--";
@@ -374,16 +379,12 @@ function renderDevices() {
           pulseMobileHTML = `<span style="color: var(--text-muted); font-size: 11px;">Điều phối trung tâm</span>`;
         } else {
           let pulseContainerClass = isRatioError ? "pulse-container-error" : "pulse-container-normal";
-          let ratioDisplay = isRatioError
-            ? `<span style="color: var(--accent-red); font-weight: bold;">LỖI (${ratio}x)</span>`
-            : `<b>${ratio}x</b>`;
 
           pulseColumnHTML = `
             <div class="${pulseContainerClass}">
               IN: <span class="pulse-counter pulse-in">${inCnt}</span> |
               OUT: <span class="pulse-counter pulse-out">${outCnt}</span>
             </div>
-            <span class="info-sub">Tỷ lệ: ${ratioDisplay} | Độ rộng: ${pulseUs} µs</span>
           `;
 
           pulseMobileHTML = `
@@ -408,7 +409,6 @@ function renderDevices() {
         let isMenuOpen = openMobileMenus[id] ? "active" : "";
         let cardBgStyle = openMobileMenus[id] ? "background: rgba(56, 189, 248, 0.08);" : "";
 
-        // Dòng PC gọn chiều cao, MAC chung dòng với FW
         pcTbody.innerHTML += `
           <tr>
             <td>${statusHTML}</td>
@@ -427,17 +427,14 @@ function renderDevices() {
               </div>
             </td>
             <td>
-              <div class="mac-fw-inline">
-                <span class="badge-mac">${macAddr}</span>
-                <span class="badge-fw">v${fwVer}</span>
-              </div>
+              <span class="badge-mac">${macAddr}</span>
               <span class="info-sub"><i class="fa-solid fa-globe"></i> WAN: ${ipWan} · LAN: ${ipLocal}</span>
             </td>
+            <td><span class="badge-fw">v${fwVer}</span></td>
             <td style="text-align: right;">${actionTd}</td>
           </tr>
         `;
 
-        // Thẻ Mobile gọn chiều cao, có LastSeen (không đếm số giây)
         mobileGroupHTML += `
           <div class="device-mobile-card" id="row-${id}" style="${cardBgStyle}">
             <div class="mobile-card-main" onclick="toggleMobileMenu('${id}')">
@@ -458,15 +455,14 @@ function renderDevices() {
               </div>
               <div class="mobile-extra-info">
                 <span class="mobile-lastseen"><i class="fa-regular fa-clock"></i> LastSeen: ${mobileLastSeenText}</span>
-                <span><b>Tỷ lệ:</b> ${isGateway ? '--' : ratio + 'x'}</span>
+                <span><b>FW:</b> <span style="color: var(--accent-green);">v${fwVer}</span></span>
               </div>
               <div class="mobile-extra-info" style="font-family: monospace;">
                 <span>WAN: ${ipWan}</span>
                 <span>LAN: ${ipLocal}</span>
               </div>
               <div class="mobile-extra-info" style="font-family: monospace; font-size: 10px; color: var(--accent-blue);">
-                <span>MAC: ${macAddr}</span>
-                <span class="badge-fw">v${fwVer}</span>
+                MAC: ${macAddr}
               </div>
               <div style="margin-top: 4px;">
                 ${actionTd}

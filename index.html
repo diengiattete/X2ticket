@@ -50,11 +50,13 @@
     .btn-users { background: rgba(52, 211, 153, 0.12); color: var(--accent-green); border: 1px solid rgba(52, 211, 153, 0.3); }
 
     .navbar { display: flex; flex-direction: column; gap: 10px; margin-bottom: 14px; padding-bottom: 12px; border-bottom: 1px solid var(--border-color); }
-    .navbar h1 { font-size: 18px; font-weight: 700; display: flex; align-items: center; gap: 10px; }
+    .brand-header { display: flex; align-items: center; gap: 10px; }
+    .brand-stack { display: flex; flex-direction: column; gap: 2px; }
+    .navbar h1 { font-size: 18px; font-weight: 700; line-height: 1.15; }
 
     .vietnam-flag-logo {
       display: inline-flex; align-items: center; justify-content: center;
-      width: 28px; height: 20px; background: #da251d; border-radius: 3px; position: relative; box-shadow: 0 2px 4px rgba(0,0,0,0.3); font-size: 12px;
+      width: 28px; height: 20px; background: #da251d; border-radius: 3px; position: relative; box-shadow: 0 2px 4px rgba(0,0,0,0.3); font-size: 12px; flex-shrink: 0;
     }
     .vietnam-flag-logo::after { content: "★"; color: #ff0; position: absolute; }
 
@@ -63,7 +65,7 @@
     .role-badge { padding: 5px 10px; border-radius: 20px; font-size: 11px; font-weight: 600; display: flex; align-items: center; gap: 6px; background: rgba(56, 189, 248, 0.15); color: var(--accent-blue); border: 1px solid rgba(56, 189, 248, 0.3); }
     .role-badge.readonly { background: rgba(251, 191, 36, 0.15); color: var(--accent-yellow); border: 1px solid rgba(251, 191, 36, 0.3); }
 
-    .app-version-badge { padding: 4px 8px; border-radius: 6px; font-size: 11px; font-weight: 700; background: rgba(148, 163, 184, 0.1); color: var(--accent-blue); border: 1px solid rgba(56, 189, 248, 0.25); font-family: monospace; }
+    .app-version-badge { padding: 2px 7px; border-radius: 5px; font-size: 10px; font-weight: 700; background: rgba(148, 163, 184, 0.1); color: var(--accent-blue); border: 1px solid rgba(56, 189, 248, 0.25); font-family: monospace; width: fit-content; }
 
     .card { background: var(--bg-surface); backdrop-filter: blur(12px); border-radius: 14px; border: 1px solid var(--border-color); padding: 12px; }
     .card-header { display: flex; flex-direction: column; margin-bottom: 12px; gap: 10px; }
@@ -72,8 +74,7 @@
 
     .table-container { overflow-x: auto; border-radius: 8px; width: 100%; }
 
-    /* GIAO DIỆN PC GỌN HÀNG - 7 CỘT (MAC CHUNG DÒNG VỚI FW) */
-    table { width: 100%; border-collapse: collapse; text-align: left; min-width: 880px; }
+    table { width: 100%; border-collapse: collapse; text-align: left; min-width: 920px; }
     th, td { padding: 6px 10px; border-bottom: 1px solid var(--border-color); font-size: 12px; vertical-align: middle; line-height: 1.25; }
     th { background: rgba(15, 23, 42, 0.85); font-size: 11px; font-weight: 600; color: var(--text-muted); white-space: nowrap; padding-top: 8px; padding-bottom: 8px; }
     tbody tr:hover { background: rgba(255, 255, 255, 0.02); }
@@ -100,7 +101,6 @@
     .badge-mac { font-family: monospace; background: rgba(15, 23, 42, 0.85); color: var(--accent-blue); }
     .badge-fw { background: rgba(52, 211, 153, 0.12); color: var(--accent-green); font-weight: 600; font-family: monospace; }
     .badge-group { background: rgba(56, 189, 248, 0.1); color: var(--accent-blue); border-radius: 12px; padding: 2px 8px; white-space: nowrap; }
-    .mac-fw-inline { display: inline-flex; align-items: center; gap: 6px; flex-wrap: nowrap; white-space: nowrap; }
 
     @keyframes blinkGreenDot {
       0% { opacity: 1; transform: scale(1); filter: drop-shadow(0 0 2px #34d399); }
@@ -154,6 +154,7 @@
     @media (min-width: 640px) {
       body { padding: 24px 16px; }
       .navbar, .card-header { flex-direction: row; justify-content: space-between; align-items: center; }
+      .nav-controls { width: auto; }
     }
 
     @media screen and (max-width: 768px) {
@@ -169,7 +170,6 @@
         font-size: 11px !important;
         border-radius: 6px !important;
       }
-      .app-version-badge { padding: 2px 6px !important; font-size: 10px !important; }
 
       .pc-view-container { display: none !important; }
       .mobile-view-container { display: block !important; }
@@ -258,7 +258,6 @@
 </head>
 <body>
 
-<!-- MÀN HÌNH ĐĂNG NHẬP -->
 <div class="login-overlay" id="loginScreen">
   <div class="login-box">
     <div class="icon-logo"><i class="fa-solid fa-shield-halved"></i></div>
@@ -284,18 +283,19 @@
   }
 </script>
 
-<!-- MÀN HÌNH QUẢN LÝ (DASHBOARD) -->
 <div class="container" id="dashboardScreen">
   <div class="navbar">
-    <h1>
+    <div class="brand-header">
       <span class="vietnam-flag-logo" title="Cờ Việt Nam"></span>
-      FUNCHOMPER
-    </h1>
+      <div class="brand-stack">
+        <h1>FUNCHOMPER</h1>
+        <span class="app-version-badge">v3.9 by LT</span>
+      </div>
+    </div>
     <div class="nav-controls">
       <div id="userBadge" class="role-badge"><i class="fa-solid fa-user-check"></i> <span id="userEmail">Loading...</span></div>
       <button class="btn-users" id="btnUsersPerm" style="display:none;" onclick="openUsersModal()"><i class="fa-solid fa-user-gear"></i> Phân Quyền & Tạo User</button>
       <button class="btn-logout" onclick="logout()"><i class="fa-solid fa-right-from-bracket"></i> Thoát</button>
-      <span class="app-version-badge">v3.9 by LT</span>
     </div>
   </div>
 
@@ -309,7 +309,6 @@
       </div>
     </div>
 
-    <!-- KHUNG HIỂN THỊ TRÊN PC (7 CỘT - MAC CHUNG DÒNG VỚI FW) -->
     <div class="table-container pc-view-container">
       <table>
         <thead>
@@ -317,26 +316,25 @@
             <th>Trạng Thái</th>
             <th>Tên Trạm / Thiết Bị</th>
             <th>Nhóm</th>
-            <th>Thông Số Xung (IN / OUT / Ratio)</th>
+            <th>Thông Số Xung (IN / OUT)</th>
             <th>Nhiệt Độ / Điện Áp</th>
-            <th>MAC & FW</th>
+            <th>Địa Chỉ MAC</th>
+            <th>FW</th>
             <th style="text-align: right;">Thao Tác</th>
           </tr>
         </thead>
         <tbody id="pc-table-body">
-          <tr><td colspan="7" style="text-align:center; color: var(--text-muted); padding: 24px;">Đang lấy dữ liệu...</td></tr>
+          <tr><td colspan="8" style="text-align:center; color: var(--text-muted); padding: 24px;">Đang lấy dữ liệu...</td></tr>
         </tbody>
       </table>
     </div>
 
-    <!-- KHUNG HIỂN THỊ TRÊN MOBILE (DẠNG THẺ CARD) -->
     <div class="mobile-view-container" id="mobile-cards-container">
       <div style="text-align:center; color: var(--text-muted); padding: 24px;">Đang lấy dữ liệu...</div>
     </div>
   </div>
 </div>
 
-<!-- MODAL EDIT DEVICE -->
 <div class="modal-overlay" id="editModal">
   <div class="modal-box">
     <div class="modal-header">
@@ -359,7 +357,6 @@
   </div>
 </div>
 
-<!-- MODAL PHÂN QUYỀN VÀ TẠO USER (ADMIN ONLY) -->
 <div class="modal-overlay" id="usersModal">
   <div class="modal-box">
     <div class="modal-header">
@@ -410,7 +407,6 @@
   </div>
 </div>
 
-<!-- MODAL NHẬT KÝ THEO NGÀY -->
 <div class="modal-overlay" id="logModal">
   <div class="modal-box">
     <div class="modal-header">
