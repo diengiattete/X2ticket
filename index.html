@@ -122,7 +122,7 @@
     .btn-toggle-group:hover { background: rgba(56, 189, 248, 0.25); }
 
     .badge-mac, .badge-fw, .badge-group { padding: 2px 6px; border-radius: 4px; font-size: 11px; display: inline-block; white-space: nowrap; }
-    .badge-mac { font-family: monospace; background: rgba(15, 23, 42, 0.85); color: var(--accent-blue); }
+    .badge-mac { font-family: monospace; background: rgba(15, 23, 42, 0.85); color: var(--accent-blue); margin-top: 3px; }
     .badge-fw { background: rgba(52, 211, 153, 0.12); color: var(--accent-green); font-weight: 600; font-family: monospace; }
     .badge-fw.outdated { background: rgba(251, 191, 36, 0.15); color: var(--accent-yellow); }
     .badge-group { background: rgba(56, 189, 248, 0.1); color: var(--accent-blue); border-radius: 12px; padding: 2px 8px; white-space: nowrap; }
@@ -144,7 +144,7 @@
     .pulse-in { color: #60a5fa; }
     .pulse-out { color: #f43f5e; }
 
-    .env-box { display: flex; flex-direction: column; gap: 2px; font-family: monospace; font-size: 11px; white-space: nowrap; }
+    .env-box, .ip-box, .fw-mac-box { display: flex; flex-direction: column; gap: 2px; font-family: monospace; font-size: 11px; white-space: nowrap; align-items: flex-start; }
     .env-item { display: flex; align-items: center; gap: 5px; }
 
     .info-sub { font-size: 10px; color: var(--text-muted); display: block; margin-top: 1px; line-height: 1.2; }
@@ -395,8 +395,8 @@
             <th>Nhóm</th>
             <th>Thông Số Xung (IN / OUT)</th>
             <th>Nhiệt Độ / Điện Áp</th>
-            <th>Địa Chỉ MAC</th>
-            <th>FW</th>
+            <th>IP WAN / LAN</th>
+            <th>FW / MAC</th>
             <th style="text-align: right;">Thao Tác</th>
           </tr>
         </thead>

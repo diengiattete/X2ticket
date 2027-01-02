@@ -21,12 +21,17 @@ let currentFilteredLogs = [];
 let currentLogLimit = 50;
 let lastSeenTracker = {};
 let deviceOnlineState = {};
-let latestFirmwareVer = null;
+let latestGatewayFirmwareVer = null;
+let latestNodeFirmwareVer = null;
 
 let openMobileMenus = {};
 let collapsedGroups = {};
 let statusFilterMode = "ALL";
 let allGroupsCollapsed = false;
+
+function isGatewayDevice(id, dev) {
+  return String(id || "").toLowerCase().includes("gateway") || (dev && dev.type === "gateway");
+}
 
 function showToast(message, type = "info") {
   const container = document.getElementById("toastContainer");
@@ -243,17 +248,31 @@ function sendMasterCommand(deviceId, commandVal) {
   });
 }
 
-function computeLatestFirmware(data) {
-  let maxFw = null;
-  if (!data) return null;
+function computeLatestFirmwares(data) {
+  let maxGw = null;
+  let maxNode = null;
+  if (!data) {
+    latestGatewayFirmwareVer = null;
+    latestNodeFirmwareVer = null;
+    return;
+  }
   for (let id in data) {
     let dev = data[id];
     if (!dev || !dev.firmware || dev.firmware === "1.0.0") continue;
-    if (!maxFw || compareSemver(dev.firmware, maxFw) > 0) {
-      maxFw = dev.firmware;
+    if (id.toLowerCase().includes('8266') || (dev.device_name && dev.device_name.toLowerCase().includes('8266'))) continue;
+
+    if (isGatewayDevice(id, dev)) {
+      if (!maxGw || compareSemver(dev.firmware, maxGw) > 0) {
+        maxGw = dev.firmware;
+      }
+    } else {
+      if (!maxNode || compareSemver(dev.firmware, maxNode) > 0) {
+        maxNode = dev.firmware;
+      }
     }
   }
-  return maxFw;
+  latestGatewayFirmwareVer = maxGw;
+  latestNodeFirmwareVer = maxNode;
 }
 
 function tickLiveStatuses() {
@@ -312,7 +331,7 @@ function listenToDatabase() {
     }
 
     globalDeviceData = newData;
-    latestFirmwareVer = computeLatestFirmware(globalDeviceData);
+    computeLatestFirmwares(globalDeviceData);
     if (globalDeviceData) updateGroupDropdown(globalDeviceData);
     renderDevices();
   }, (error) => showToast("Lỗi truy cập dữ liệu: " + error.message, "error"));
@@ -450,8 +469,8 @@ function renderDevices() {
 
   sortedGroups.forEach(devGroup => {
     groupsMap[devGroup].sort((a, b) => {
-      let isGatewayA = a.id.toLowerCase().includes('gateway') || (a.dev.type && a.dev.type === 'gateway');
-      let isGatewayB = b.id.toLowerCase().includes('gateway') || (b.dev.type && b.dev.type === 'gateway');
+      let isGatewayA = isGatewayDevice(a.id, a.dev);
+      let isGatewayB = isGatewayDevice(b.id, b.dev);
 
       let nameA = a.dev.custom_name || (isGatewayA ? "Gateway Trung Tâm" : a.id);
       let nameB = b.dev.custom_name || (isGatewayB ? "Gateway Trung Tâm" : b.id);
@@ -492,7 +511,7 @@ function renderDevices() {
         let id = item.id;
         let dev = item.dev;
 
-        let isGateway = id.toLowerCase().includes('gateway') || (dev.type && dev.type === 'gateway');
+        let isGateway = isGatewayDevice(id, dev);
         let topCodeHtml = "";
         let customName = dev.custom_name || (isGateway ? "Gateway Trung Tâm" : "Chưa đặt tên");
 
@@ -505,8 +524,12 @@ function renderDevices() {
 
         let macAddr = dev.mac || id;
         let fwVer = dev.firmware || "1.0.0";
-        let isOutdatedFw = latestFirmwareVer && fwVer !== "1.0.0" && compareSemver(fwVer, latestFirmwareVer) < 0;
+        let targetLatestFw = isGateway ? latestGatewayFirmwareVer : latestNodeFirmwareVer;
+        let isOutdatedFw = targetLatestFw && fwVer !== "1.0.0" && compareSemver(fwVer, targetLatestFw) < 0;
         let fwClass = isOutdatedFw ? "badge-fw outdated" : "badge-fw";
+        let fwTitle = isOutdatedFw && targetLatestFw
+          ? `Bản mới nhất (${isGateway ? 'Gateway' : 'ESP'}): v${targetLatestFw}`
+          : "";
 
         let ipWan = dev.ip_wan || dev.ip || "--";
         let ipLocal = dev.ip_local || "--";
@@ -609,10 +632,17 @@ function renderDevices() {
               </div>
             </td>
             <td>
-              <span class="badge-mac">${macAddr}</span>
-              <span class="info-sub"><i class="fa-solid fa-globe"></i> WAN: ${ipWan} · LAN: ${ipLocal}</span>
+              <div class="ip-box">
+                <div><i class="fa-solid fa-globe" style="color: var(--accent-blue);"></i> WAN: <b>${ipWan}</b></div>
+                <div style="color: var(--text-muted);"><i class="fa-solid fa-network-wired"></i> LAN: ${ipLocal}</div>
+              </div>
             </td>
-            <td><span class="${fwClass}" title="${isOutdatedFw && latestFirmwareVer ? 'Bản mới nhất: v' + latestFirmwareVer : ''}">v${fwVer}</span></td>
+            <td>
+              <div class="fw-mac-box">
+                <span class="${fwClass}" title="${fwTitle}">v${fwVer}</span>
+                <span class="badge-mac">${macAddr}</span>
+              </div>
+            </td>
             <td style="text-align: right;">${actionTd}</td>
           </tr>
         `;
@@ -637,7 +667,7 @@ function renderDevices() {
               </div>
               <div class="mobile-extra-info">
                 <span class="mobile-lastseen"><i class="fa-regular fa-clock"></i> LastSeen: ${mobileLastSeenText}</span>
-                <span><b>FW:</b> <span class="${fwClass}">v${fwVer}</span></span>
+                <span><b>FW:</b> <span class="${fwClass}" title="${fwTitle}">v${fwVer}</span></span>
               </div>
               <div class="mobile-extra-info" style="font-family: monospace;">
                 <span>WAN: ${ipWan}</span>
